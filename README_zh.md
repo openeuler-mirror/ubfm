@@ -2,12 +2,12 @@
 
 <!-- Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved. -->
 
-# MAMI 内核驱动
+# UBFM 驱动
 
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](License/GPL-2.0-only)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs-CC--BY--4.0-lightgrey.svg)](License/CC-BY-4.0)
 
-MAMI（管理架构与模型接口，Management Architecture and Model Interface）内核空间驱动为统一总线平台上的硬件结构（fabric）设备管理提供了 **UBFM（统一总线结构管理器，Unified Bus Fabric Manager）** 子系统。它包含 UBFABRIC 基础设施框架、FMDEVM 设备管理、LINKCOM 链路通信、MCTRLQ 控制/消息队列、AUTH 与 XSHMEM 模块。
+UBFM（统一总线结构管理器，Unified Bus Fabric Manager）是用于管理统一总线平台上硬件结构（fabric）设备的内核空间驱动。它包含 UBFABRIC 基础设施框架、FMDEVM 设备管理、LINKCOM 链路通信、MCTRLQ 控制/消息队列、AUTH 与 XSHMEM 模块。
 
 ## 目录
 
@@ -24,7 +24,7 @@ MAMI（管理架构与模型接口，Management Architecture and Model Interface
 
 ## 概述
 
-UBFM 是 MAMI 框架的内核空间管理层。它提供：
+UBFM 是统一总线结构设备的内核空间管理层。它提供：
 
 - **UBFABRIC** — UB Fabric 基础设施框架：UB 设备命令分发（UCD）、
   UB 设备管理（UDM）、UB 设备资源（URES）、UB 设备操作（UOP）、
@@ -40,34 +40,33 @@ UBFM 是 MAMI 框架的内核空间管理层。它提供：
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    用户空间                              │
+│                        用户空间                         │
 │  ┌─────────┬──────────┬──────────┬──────────┬────────┐  │
 │  │ UBFABRIC│ MCTRLQ   │ LINKCOM  │ AUTH     │ XSHMEM │  │
 │  │ API     │ API      │ API      │ API      │ API    │  │
 │  └────┬────┴────┬─────┴────┬─────┴────┬─────┴───┬────┘  │
 │       │         │          │          │         │       │
 │       └─────────┴──────────┴──────────┴─────────┘       │
-│                          │ ioctl / 字符设备              │
-├──────────────────────────┼───────────────────────────────┤
-│                          ▼                               │
-│                    内核空间                               │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │            UBFABRIC 核心 (mami_ubfabric)          │    │
-│  │  ┌─────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐    │    │
-│  │  │ UCD │ │ UDM│ │ UED│ │ UID│ │UOP │ │URES│    │    │
-│  │  └─────┘ └────┘ └────┘ └────┘ └────┘ └────┘    │    │
-│  └──────────────────────────────────────────────────┘    │
-│  ┌────────────┐ ┌────────────┐ ┌────────────────────┐    │
-│  │ MCTRLQ     │ │ LINKCOM    │ │ FMDEVM              │    │
-│  │ (ctrlq+msgq)│ │ (mgmtq+mng)│ │(devmng+hw_adapt+   │    │
-│  │            │ │            │ │ irqmgr+faultmgr+ras)│   │
-│  └────────────┘ └────────────┘ └────────────────────┘    │
-│  ┌────────────┐ ┌────────────┐                            │
-│  │   AUTH     │ │  XSHMEM    │                            │
-│  └────────────┘ └────────────┘                            │
-│                          │                                │
-│                          ▼                                │
-│              硬件（PCIe / LDST / CDMA）                   │
+│                          │ ioctl / 字符设备             │
+├──────────────────────────┼──────────────────────────────┤
+│                          ▼                              │
+│                        内核空间                         │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │          UBFABRIC 核心 (mami_ubfabric)           │   │
+│  │  ┌─────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐      │   │
+│  │  │ UCD │ │ UDM│ │ UED│ │ UID│ │UOP │ │URES│      │   │
+│  │  └─────┘ └────┘ └────┘ └────┘ └────┘ └────┘      │   │
+│  └──────────────────────────────────────────────────┘   │
+│  ┌────────────┐ ┌────────────┐ ┌────────────────────┐   │
+│  │ MCTRLQ     │ │ LINKCOM    │ │ FMDEVM             │   │
+│  │(ctrlq+msgq)│ │ (mgmtq+mng)│ │(devmng+hw_adapt+   │   │
+│  │            │ │            │ │irqmgr+faultmgr+ras)│   │
+│  └────────────┘ └────────────┘ └────────────────────┘   │
+│  ┌────────────┐ ┌────────────┐                          │
+│  │   AUTH     │ │  XSHMEM    │                          │
+│  └────────────┘ └────────────┘                          │
+│                          ▼                              │
+│               硬件（PCIe / LDST / CDMA）                │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -254,7 +253,7 @@ UBFM 支持多种硬件访问通道。请根据您的平台选择一种：
 
 ### 用户空间依赖
 
-- MAMI 用户空间库（配套仓库）
+- UBFM 用户空间库（配套仓库）
 - 标准 Linux 用户空间头文件（libc、libudev）
 
 ## 安装
@@ -304,4 +303,5 @@ Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
 This program is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation; version 2.
+
 ```

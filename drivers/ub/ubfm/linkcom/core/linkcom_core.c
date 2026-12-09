@@ -109,7 +109,7 @@ int linkcom_core_open_link_pkt(u32 dev_id, u32 chan_id, u32 pid, int *handle)
 	}
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("get inst failed. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		*handle = INVALID_LINKCOM_HANDLE;
 		return -EINVAL;
@@ -137,7 +137,7 @@ int linkcom_core_open_link_pkt(u32 dev_id, u32 chan_id, u32 pid, int *handle)
 	}
 
 	mutex_unlock(&chan_inst->lock);
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 
 	return ret;
 }
@@ -160,7 +160,7 @@ int linkcom_core_close_link_pkt(u32 dev_id, u32 chan_id, u32 pid)
 	}
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("get inst failed. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		return -EINVAL;
 	}
@@ -169,7 +169,7 @@ int linkcom_core_close_link_pkt(u32 dev_id, u32 chan_id, u32 pid)
 	mutex_lock(&chan_inst->lock);
 	if (chan_inst->app_pid != pid || chan_inst->time != time) {
 		mutex_unlock(&chan_inst->lock);
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("pid=%u time=%lluns is not owner pid(pid=%u, time=%lluns)\n", pid, time, chan_inst->app_pid, chan_inst->time);
 		return -EINVAL;
 	}
@@ -180,7 +180,7 @@ int linkcom_core_close_link_pkt(u32 dev_id, u32 chan_id, u32 pid)
 	mutex_unlock(&chan_inst->lock);
 
 	linkcom_core_release_lst_rsrc(chan_inst);
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 
 	linkcom_info("close link channel success, dev_id[%u] chan_id[%u]\n", dev_id, chan_id);
 
@@ -293,21 +293,21 @@ int linkcom_core_send_link_pkt(u32 dev_id, u32 chan_id, struct mami_pkt_send_par
 
 	ret = linkcom_core_check_channel_send_ability(dev_inst, chan_id);
 	if (ret != 0) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("Check channel failed. (dev_id[%u]; chan_id[%u])\n", dev_id, chan_id);
 		return -EINVAL;
 	}
 
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("get inst failed. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		return -EINVAL;
 	}
 	chan_inst = &dev_inst->chan_inst[chan_id];
 
 	ret = linkcom_core_send_link_pkt_inner(dev_inst, chan_inst, para);
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 	return ret;
 }
 
@@ -392,7 +392,7 @@ int linkcom_core_recv_link_pkt(u32 dev_id, u32 chan_id, int timeout, struct mami
 	}
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("get inst failed. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		return -EINVAL;
 	}
@@ -401,12 +401,12 @@ int linkcom_core_recv_link_pkt(u32 dev_id, u32 chan_id, int timeout, struct mami
 	pid = (u32)task_tgid_nr(current);
 	time = (TASK_TIME_TYPE)READ_ONCE(current->group_leader->start_time);
 	if (chan_inst->app_pid != pid || chan_inst->time != time) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("pid=%u time=%lluns is not owner pid(pid=%u, time=%lluns)\n", pid, time, chan_inst->app_pid, chan_inst->time);
 		return -EINVAL;
 	}
 	ret = linkcom_core_inband_recv_link_pkt(dev_inst, chan_inst, timeout, para);
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 	return ret;
 }
 
@@ -470,7 +470,7 @@ int linkcom_core_read_rpkt(u32 dev_id, u32 chan_id)
 	}
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("get inst failed. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		return -EINVAL;
 	}
@@ -478,7 +478,7 @@ int linkcom_core_read_rpkt(u32 dev_id, u32 chan_id)
 	chan_inst = &dev_inst->chan_inst[chan_id];
 	ret = linkcom_core_inband_read_rpkt(dev_inst, chan_inst);
 
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 	return ret;
 }
 

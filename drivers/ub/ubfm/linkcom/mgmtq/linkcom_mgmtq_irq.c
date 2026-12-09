@@ -400,7 +400,7 @@ void mgmtq_irq_proc(u32 devid, u64 para)
 	}
 
 	mgmtq_irq_proc_intr(dev_inst);
-	linkcom_put_dev_inst(devid);
+	linkcom_put_dev_inst(dev_inst);
 }
 
 
@@ -459,7 +459,7 @@ int mgmtq_irq_init(u32 devid)
 		linkcom_err("Set irq cfg failed. (devid=%u, ret=%d)\n", devid, ret);
 	}
 
-	linkcom_put_dev_inst(devid);
+	linkcom_put_dev_inst(dev_inst);
 	return ret;
 }
 
@@ -489,7 +489,7 @@ void mgmtq_irq_uninit(u32 devid)
 
 	mgmtq_hw_uninit(devid);
 
-	linkcom_put_dev_inst(devid);
+	linkcom_put_dev_inst(dev_inst);
 }
 
 bool linkcom_get_outband_enable(void)

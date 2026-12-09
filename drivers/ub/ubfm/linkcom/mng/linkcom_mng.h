@@ -17,7 +17,7 @@
 #include "linkcom_pub.h"
 
 struct linkcom_dev_inst *linkcom_get_dev_inst(u32 devid);
-void linkcom_put_dev_inst(u32 devid);
+void linkcom_put_dev_inst(struct linkcom_dev_inst *d_ctx);
 
 void linkcom_core_release_lst_rsrc(struct linkcom_chan_inst *chan_inst);
 

@@ -40,6 +40,8 @@ typedef struct timespec TASK_TIME_TYPE;
 #define FUNC_OCCUPIED_STS  1
 #define FUNC_IDLE_STS	  0
 
+struct array_ctx;
+
 struct linkcom_id_inst {
 	u32 dev_id;
 	u32 die_id;
@@ -128,6 +130,7 @@ struct linkcom_dev_inst {
 	enum mami_dev_type chip_type;
 	enum udm_dev_location location;
 	enum udev_connect_type connect_type;
+	struct array_ctx *ctx; /* the ctx got by linkcom_get_dev_inst, used to put by pointer */
 	struct linkcom_chan_inst chan_inst[DIE_MAX_NUM * LINKCOM_DIE_MAX_CHAN_NUM];
 };
 

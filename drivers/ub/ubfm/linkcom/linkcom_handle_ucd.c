@@ -220,7 +220,7 @@ int linkcom_ucd_bond_eventfd(u32 dev_id, void *in, u32 in_len, void *out, u32 ou
 	}
 	chan_num = dev_inst->chan_num;
 	if (chan_id >= chan_num) {
-		linkcom_put_dev_inst(dev_id);
+		linkcom_put_dev_inst(dev_inst);
 		linkcom_err("Chan_id is Invalid. (devid=%u; chan_id=%u; chan_num=%u)\n", dev_id, chan_id, chan_num);
 		return -EINVAL;
 	}
@@ -246,6 +246,6 @@ int linkcom_ucd_bond_eventfd(u32 dev_id, void *in, u32 in_len, void *out, u32 ou
 
 bond_eventfd_exit:
 	mutex_unlock(&chan_inst->lock);
-	linkcom_put_dev_inst(dev_id);
+	linkcom_put_dev_inst(dev_inst);
 	return ret;
 }

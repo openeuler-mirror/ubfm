@@ -80,17 +80,19 @@ struct linkcom_dev_inst *linkcom_get_dev_inst(u32 devid)
 		return NULL;
 	}
 	d_ctx = (struct linkcom_dev_inst *)array_ctx_priv(ctx);
+	d_ctx->ctx = ctx;
 
 	return d_ctx;
 }
 
-void linkcom_put_dev_inst(u32 devid)
+void linkcom_put_dev_inst(struct linkcom_dev_inst *d_ctx)
 {
-	struct array_ctx *ctx = NULL;
+	if (d_ctx == NULL) {
+		return;
+	}
 
-	ctx = array_ctx_get(linkcom_dev_domain, devid); /* developer ensures devid is valid (get/put paired), so ctx is not NULL */
-	array_ctx_put(ctx);
-	array_ctx_put(ctx);
+	/* put the same ctx got by linkcom_get_dev_inst, no lookup by devid again */
+	array_ctx_put(d_ctx->ctx);
 }
 
 void linkcom_chan_recv_pkt_work(struct work_struct *work)
@@ -347,7 +349,7 @@ int linkcom_get_ec_status(u32 devid, bool *is_before_ec)
 	}
 
 	if (dev_inst->chip_type != MAMI_KERN_TYPE_ASCEND_V2) {
-		linkcom_put_dev_inst(devid);
+		linkcom_put_dev_inst(dev_inst);
 		return 0;
 	}
 
@@ -356,7 +358,7 @@ int linkcom_get_ec_status(u32 devid, bool *is_before_ec)
 	dm_base_addr = linkcom_get_lqc_ta_dm_base_addr(&id_inst);
 	if (dm_base_addr == 0) {
 		linkcom_err("Get TA DM base addr failed. (devid=%u)\n", devid);
-		linkcom_put_dev_inst(devid);
+		linkcom_put_dev_inst(dev_inst);
 		return -EINVAL;
 	}
 
@@ -364,12 +366,12 @@ int linkcom_get_ec_status(u32 devid, bool *is_before_ec)
 	ret = uop_kern_readl(devid, reg_addr, &reg_val);
 	if (ret != 0) {
 		linkcom_err("Read EC status reg failed. (ret=%d; devid=%u)\n", ret, devid);
-		linkcom_put_dev_inst(devid);
+		linkcom_put_dev_inst(dev_inst);
 		return ret;
 	}
 
 	*is_before_ec = (reg_val == 1);
-	linkcom_put_dev_inst(devid);
+	linkcom_put_dev_inst(dev_inst);
 	return 0;
 }
 
@@ -589,7 +591,6 @@ static int linkcom_dev_init_outofband_cfg(struct linkcom_dev_inst *d_ctx, u32 de
 int linkcom_add_dev(u32 devid)
 {
 	struct linkcom_dev_inst *d_ctx = NULL;
-	struct array_ctx *ctx = NULL;
 	int ret;
 
 	d_ctx = vzalloc(sizeof(*d_ctx));
@@ -609,17 +610,13 @@ int linkcom_add_dev(u32 devid)
 
 	ret = linkcom_dev_mng_init(d_ctx);
 	if (ret != 0) {
-		ctx = array_ctx_get(linkcom_dev_domain, devid);
-		array_ctx_put(ctx);
-		array_ctx_destroy(ctx); /* d_ctx is freed in linkcom_dev_ctx_release */
+		(void)linkcom_del_dev(devid); /* d_ctx is freed in linkcom_dev_ctx_release */
 		return ret;
 	}
 
 	ret = linkcom_dev_init_outofband_cfg(d_ctx, devid);
 	if (ret != 0) {
-		ctx = array_ctx_get(linkcom_dev_domain, devid);
-		array_ctx_put(ctx);
-		array_ctx_destroy(ctx);
+		(void)linkcom_del_dev(devid);
 		return ret;
 	}
 
