@@ -2,12 +2,12 @@
 
 <!-- Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved. -->
 
-# MAMI Kernel Driver
+# UBFM Driver
 
 [![License: GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-blue.svg)](License/GPL-2.0-only)
 [![Docs: CC-BY-4.0](https://img.shields.io/badge/Docs-CC--BY--4.0-lightgrey.svg)](License/CC-BY-4.0)
 
-MAMI (Management Architecture and Model Interface) kernel-space driver provides the **UBFM (Unified Bus Fabric Manager)** subsystem for managing hardware fabric devices on unified bus platforms. It includes the UBFABRIC infrastructure framework, FMDEVM device management, LINKCOM link communication, MCTRLQ control/message queues, AUTH and XSHMEM modules.
+UBFM (Unified Bus Fabric Manager) is the kernel-space driver for managing hardware fabric devices on unified bus platforms. It includes the UBFABRIC infrastructure framework, FMDEVM device management, LINKCOM link communication, MCTRLQ control/message queues, AUTH and XSHMEM modules.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ MAMI (Management Architecture and Model Interface) kernel-space driver provides 
 
 ## Overview
 
-UBFM is the kernel-space management layer for the MAMI framework. It provides:
+UBFM is the kernel-space management layer for unified bus fabric devices. It provides:
 
 - **UBFABRIC** — the UB Fabric infrastructure framework: UB Device Command
   Dispatch (UCD), UB Device Management (UDM), UB Device Resource (URES),
@@ -45,34 +45,33 @@ UBFM is the kernel-space management layer for the MAMI framework. It provides:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    User Space                           │
+│                       User Space                        │
 │  ┌─────────┬──────────┬──────────┬──────────┬────────┐  │
 │  │ UBFABRIC│ MCTRLQ   │ LINKCOM  │ AUTH     │ XSHMEM │  │
 │  │ API     │ API      │ API      │ API      │ API    │  │
 │  └────┬────┴────┬─────┴────┬─────┴────┬─────┴───┬────┘  │
 │       │         │          │          │         │       │
 │       └─────────┴──────────┴──────────┴─────────┘       │
-│                          │ ioctl / char dev              │
-├──────────────────────────┼───────────────────────────────┤
-│                          ▼                               │
-│                    Kernel Space                          │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │            UBFABRIC Core (mami_ubfabric)         │    │
-│  │  ┌─────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐      │    │
-│  │  │ UCD │ │ UDM│ │ UED│ │ UID│ │UOP │ │URES│      │    │
-│  │  └─────┘ └────┘ └────┘ └────┘ └────┘ └────┘      │    │
-│  └──────────────────────────────────────────────────┘    │
-│  ┌────────────┐ ┌────────────┐ ┌──────────────────── ┐   │
-│  │ MCTRLQ     │ │ LINKCOM    │ │ FMDEVM              │   │
-│  │ (ctrlq+msgq)│ │ (mgmtq+mng)│ │(devmng+hw_adapt+   │   │
-│  │            │ │            │ │ irqmgr+faultmgr+ras)│   │
-│  └────────────┘ └────────────┘ └────────────────────┘    │
-│  ┌────────────┐ ┌────────────┐                           │
-│  │   AUTH     │ │  XSHMEM    │                           │
-│  └────────────┘ └────────────┘                           │
-│                          │                               │
-│                          ▼                               │
-│              Hardware (PCIe / LDST / CDMA)               │
+│                          │ ioctl / char dev             │
+├──────────────────────────┼──────────────────────────────┤
+│                          ▼                              │
+│                      Kernel Space                       │
+│  ┌──────────────────────────────────────────────────┐   │
+│  │          UBFABRIC Core (mami_ubfabric)           │   │
+│  │  ┌─────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐      │   │
+│  │  │ UCD │ │ UDM│ │ UED│ │ UID│ │UOP │ │URES│      │   │
+│  │  └─────┘ └────┘ └────┘ └────┘ └────┘ └────┘      │   │
+│  └──────────────────────────────────────────────────┘   │
+│  ┌────────────┐ ┌────────────┐ ┌────────────────────┐   │
+│  │ MCTRLQ     │ │ LINKCOM    │ │ FMDEVM             │   │
+│  │(ctrlq+msgq)│ │ (mgmtq+mng)│ │(devmng+hw_adapt+   │   │
+│  │            │ │            │ │irqmgr+faultmgr+ras)│   │
+│  └────────────┘ └────────────┘ └────────────────────┘   │
+│  ┌────────────┐ ┌────────────┐                          │
+│  │   AUTH     │ │  XSHMEM    │                          │
+│  └────────────┘ └────────────┘                          │
+│                          ▼                              │
+│              Hardware (PCIe / LDST / CDMA)              │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -262,7 +261,7 @@ The channel set is selected with the `UBFM_ACC_*` switches above (for example
 
 ### User-Space Dependencies
 
-- MAMI user-space library (companion repository)
+- UBFM user-space library (companion repository)
 - Standard Linux userspace headers (libc, libudev)
 
 ## Installation

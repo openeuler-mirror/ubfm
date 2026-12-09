@@ -46,7 +46,7 @@ void mgmtq_dev_show(u32 devid, void (*show)(void *priv, const char *fmt, ...), v
 		for (chan = 0; chan < LINKCOM_DIE_MAX_CHAN_NUM; chan++) {
 			chan_id = die_id * LINKCOM_DIE_MAX_CHAN_NUM + chan;
 			if (chan_id >= dev_inst->chan_num) {
-				linkcom_put_dev_inst(devid);
+				linkcom_put_dev_inst(dev_inst);
 				return;
 			}
 			chan_inst = &dev_inst->chan_inst[chan_id];
@@ -62,7 +62,7 @@ void mgmtq_dev_show(u32 devid, void (*show)(void *priv, const char *fmt, ...), v
 			show(priv, "\n");
 		}
 	}
-	linkcom_put_dev_inst(devid);
+	linkcom_put_dev_inst(dev_inst);
 }
 
 static inline void *mgmtq_proc_get_data(struct inode *inode)
