@@ -64,7 +64,7 @@ static int ucd_ops_dev_open(struct inode *inode, struct file *filep)
 	}
 
 	devid = iminor(inode);
-	if (devid > DEV_MAX_NUM) {
+	if (devid >= DEV_MAX_NUM) {
 		return -EINVAL;
 	}
 

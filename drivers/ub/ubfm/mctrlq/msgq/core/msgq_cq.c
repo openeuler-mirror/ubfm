@@ -465,6 +465,16 @@ static int msgq_cq_cache(struct msgq_cq *cq, u32 *enque_num)
 		if (cqe_num == 0) {
 			break;
 		}
+		/* Pre-check SW ring capacity before consuming HW CQE: HW head cannot
+		 * roll back, so enque must not be attempted once SW is full. Leave the
+		 * CQE in HW and let the next poll retry once SW has room.
+		 */
+		if (msgq_que_is_full(&cq->sw_cq.que)) {
+			mctrlq_err("Sw cq full, defer hw consume. (devid=%u; die_id=%u; sw_cq_depth=%u; sw_cq_head=%u; sw_cq_tail=%u)\n",
+				cq->devid, cq->die_id, cq->sw_cq.que.depth, cq->sw_cq.que.head, cq->sw_cq.que.tail);
+			ret = -ENOSPC;
+			break;
+		}
 		ret = msgq_hw_cqe_read(cq, &cqe);
 		if (unlikely(ret != 0)) {
 			mctrlq_err_limit("Hw cqe read fail. (ret=%d; devid=%u; die_id=%u)\n", ret, cq->devid, cq->die_id);

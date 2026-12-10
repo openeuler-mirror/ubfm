@@ -97,23 +97,24 @@ static ssize_t hw_adapt_write_chip_type(struct file *filp, const char __user *ub
 		return -ENOMEM;
 	}
 	str[ECHO_WRITE_LEN - 1] = '\0';
+	if (kstrtou32(str, 10, &chip_type) != 0) {  /* 10:Decimal */
+		hw_err("String to int failed. (str=%s)\n", str);
+		return -EFAULT;
+	}
 	mutex_lock(&g_probe_lock);
 	if (g_probe_already) {
 		hw_err("Has already probe, cannot specify chip type again.\n");
 		mutex_unlock(&g_probe_lock);
 		return -EAGAIN;
 	}
-	mutex_unlock(&g_probe_lock);
-	if (kstrtou32(str, 10, &chip_type) != 0) {  /* 10:Decimal */
-		hw_err("String to int failed. (str=%s)\n", str);
-		return -EFAULT;
-	}
 #ifdef MAMI_ESL_MODE
 	if (udev_espi_specify_chip_type(chip_type) != 0) {
+		mutex_unlock(&g_probe_lock);
 		hw_err("Specifying failed, chip type is invalid.\n");
 		return -EINVAL;
 	}
 #endif
+	mutex_unlock(&g_probe_lock);
 
 	return count;
 }
@@ -173,12 +174,14 @@ void hw_probe_proc_uninit(void)
 	if (g_hw_probe_entry != NULL) {
 		(void)remove_proc_subtree(HW_PROBE_PROC_NAME, NULL);
 	}
+	mutex_lock(&g_probe_lock);
 	if (g_probe_already == UDEV_ESPI_DEV_PROBE) {
 #ifdef MAMI_ESL_MODE
 		udev_espi_remove(&g_pdev);
 		g_probe_already = 0;
 #endif
 	}
+	mutex_unlock(&g_probe_lock);
 }
 
 int udev_debug_procfs_init(void)

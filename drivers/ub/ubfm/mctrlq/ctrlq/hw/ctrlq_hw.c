@@ -93,10 +93,9 @@ static bool feature_is_schan(u32 devid, u32 chan_id)
  */
 static u64 ctrlq_get_chan_mask(struct ctrlq_hw *ctrlq, u64 ctrlq_status)
 {
-	const ctrlq_ue_map_t *map = ctrlq->map_info;
 	u64 ue_mask = (u64)ctrlq_status << 1;  /* FPGA right-shifts original data by 1 bit */
-	u32 i;
 	u64 chan_mask = 0;
+	u32 i;
 
 	if (ctrlq_status == 0) {
 		chan_mask = (u64)((0x1ULL << ctrlq->info.valid_chan_num) - 1);
@@ -104,8 +103,9 @@ static u64 ctrlq_get_chan_mask(struct ctrlq_hw *ctrlq, u64 ctrlq_status)
 	}
 
 	for (i = 0; i < ctrlq->map_size; ++i) {
-		chan_mask |= UE_REMAP_TO_CHAN((ue_mask & UE_RANGE_MASK(map->ue_start, map->ue_end)),
-			map->ue_start, map->chan_start);
+		chan_mask |= UE_REMAP_TO_CHAN(
+			(ue_mask & UE_RANGE_MASK(ctrlq->map_info[i].ue_start, ctrlq->map_info[i].ue_end)),
+			ctrlq->map_info[i].ue_start, ctrlq->map_info[i].chan_start);
 	}
 	return chan_mask;
 }
@@ -249,11 +249,11 @@ static int _ctrlq_enable_ue_res(struct ctrlq_hw *ctrlq, u32 die_id)
 		}
 		ret = uop_kern_readl(inst.devid, misc_reg.addr + FUNCTION_ENTITY_ENABLE(i), &after);
 		if (ret != 0) {
-			mctrlq_err("Read ub entity enable after write fail. (ret=%d; devid=%u; die_id=%u; index=%u)\n",
+			mctrlq_err("Read ub entity enable after write fail. (ret=%d; devid=%u; die_id=%u; index=%d)\n",
 				ret, inst.devid, inst.die_id, i);
 			return ret;
 		}
-		mctrlq_info("Ub entity enable. (devid=%u; die_id=%u; index=%u; after=0x%x)\n",
+		mctrlq_info("Ub entity enable. (devid=%u; die_id=%u; index=%d; after=%u)\n",
 			inst.devid, inst.die_id, i, after);
 	}
 
@@ -336,6 +336,8 @@ static int ctrlq_chan_init(struct ctrlq_hw *ctrlq, u32 die_id, struct udev_die_c
 	u64 *base_addr, u64 *end_addr)
 {
 	struct ctrlq_die_chan_info_kernel *die_chan_info = NULL;
+	struct ctrlq_attr attr = {0};
+	u32 cq_chan_size = 0, sq_chan_size = 0, tmp_chan_id = 0, ue_id = 0;
 	u32 chan_id;
 	int ret;
 
@@ -344,8 +346,7 @@ static int ctrlq_chan_init(struct ctrlq_hw *ctrlq, u32 die_id, struct udev_die_c
 		return ret;
 	}
 	for (chan_id = 0; chan_id < ctrlq->info.valid_chan_num; chan_id++) {
-		struct ctrlq_attr attr;
-		u32 cq_chan_size, sq_chan_size, tmp_chan_id, ue_id = 0;
+		(void)ubfm_memset(&attr, sizeof(attr), 0, sizeof(attr));
 
 		ret = ctrlq_kern_get_ue_id(chan_id, ctrlq->info.udie_version, ctrlq->info.chip_type, &ue_id);
 		if (ret != 0) {

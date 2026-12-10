@@ -15,6 +15,8 @@
 
 #include <linux/module.h>
 #include <linux/kernel.h>
+#include <linux/printk.h>
+#include <linux/ratelimit.h>
 #include <linux/init.h>
 #include <linux/miscdevice.h>
 #include <linux/list.h>
@@ -100,7 +102,7 @@ STATIC int auth_add_timestamp_node(pid_t tgid, const ktime_t current_time)
 	struct auth_timestamp_node *node = kzalloc(sizeof(*node), GFP_KERNEL | __GFP_ACCOUNT);
 
 	if (unlikely(node == NULL)) {
-		pr_err("IOCTL_GET_PROCNAME: kzalloc auth_timestamp_node failed, size=%zu\n", sizeof(*node));
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: kzalloc auth_timestamp_node failed, size=%zu\n", sizeof(*node));
 		return -ENOMEM;
 	}
 
@@ -168,7 +170,7 @@ STATIC int auth_check_frequency(pid_t tgid, const ktime_t current_time)
 		if (node->queue_size >= AUTH_MAX_TIMESTAMP_QUEUE_SIZE &&
 			(!check_time_diff(node, current_time))) {
 			mutex_unlock(&auth_timestamp_mutex);
-			pr_warn("IOCTL_GET_PROCNAME: pid[%d] accesses frequently, retry later\n", tgid);
+			pr_warn_ratelimited("IOCTL_GET_PROCNAME: pid[%d] accesses frequently, retry later\n", tgid);
 			return -EBUSY;
 		}
 		timestamp_enqueue(node, current_time);
@@ -179,7 +181,7 @@ STATIC int auth_check_frequency(pid_t tgid, const ktime_t current_time)
 	if (auth_list_is_full(&auth_timestamp_list)) {
 		if (!remove_timestamp_node(current_time)) {
 			mutex_unlock(&auth_timestamp_mutex);
-			pr_warn("IOCTL_GET_PROCNAME: cannot handle pid[%d] accesses current, retry later\n", tgid);
+			pr_warn_ratelimited("IOCTL_GET_PROCNAME: cannot handle pid[%d] accesses current, retry later\n", tgid);
 			return -EBUSY;
 		}
 	}
@@ -187,7 +189,7 @@ STATIC int auth_check_frequency(pid_t tgid, const ktime_t current_time)
 	ret = auth_add_timestamp_node(tgid, current_time);
 	if (ret != 0) {
 		mutex_unlock(&auth_timestamp_mutex);
-		pr_err("IOCTL_GET_PROCNAME: auth_add_timestamp_node failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: auth_add_timestamp_node failed\n");
 		return ret;
 	}
 	mutex_unlock(&auth_timestamp_mutex);
@@ -214,7 +216,7 @@ STATIC int auth_add_node(pid_t tgid)
 	struct auth_task_node *node = kzalloc(sizeof(*node), GFP_KERNEL | __GFP_ACCOUNT);
 
 	if (unlikely(node == NULL)) {
-		pr_err("IOCTL_GET_PROCNAME: kzalloc auth_task_node failed, size=%zu\n", sizeof(*node));
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: kzalloc auth_task_node failed, size=%zu\n", sizeof(*node));
 		return -ENOMEM;
 	}
 	node->proc_info.pid = tgid;
@@ -225,18 +227,18 @@ STATIC int auth_add_node(pid_t tgid)
 	if (auth_task_list_is_full()) {
 		mutex_unlock(&auth_task_mutex);
 		kfree(node);
-		pr_warn("IOCTL_GET_PROCNAME: auth_task_list full, pid[%d] rejected\n", tgid);
+		pr_warn_ratelimited("IOCTL_GET_PROCNAME: auth_task_list full, pid[%d] rejected\n", tgid);
 		return -EBUSY;
 	}
 	list_add_tail(&node->list, &auth_task_list);
 	mutex_unlock(&auth_task_mutex);
-	pr_info("IOCTL_GET_PROCNAME: add pid[%d] into auth_task_list\n", tgid);
+	pr_info_ratelimited("IOCTL_GET_PROCNAME: add pid[%d] into auth_task_list\n", tgid);
 	return 0;
 }
 
 STATIC void auth_del_node(struct auth_task_node *node)
 {
-	pr_info("IOCTL_GET_PROCNAME: remove pid[%d] from auth_task_list\n", node->proc_info.pid);
+	pr_info_ratelimited("IOCTL_GET_PROCNAME: remove pid[%d] from auth_task_list\n", node->proc_info.pid);
 	mutex_lock(&auth_task_mutex);
 	list_del(&node->list);
 	kfree(node);
@@ -256,7 +258,7 @@ STATIC int auth_wait_procname(struct auth_task_node *node, int timeout)
 		wait_ret = wait_event_interruptible_timeout(node->wait_queue, atomic_read(&node->status) == 1,
 			(long)jf_time_out);
 		if (wait_ret == 0) { /* timeout */
-			pr_err("IOCTL_GET_PROCNAME: wait_event timeout, timeout=%d, tmp_timeout=%d\n", timeout, tmp_timeout);
+			pr_err_ratelimited("IOCTL_GET_PROCNAME: wait_event timeout, timeout=%d, tmp_timeout=%d\n", timeout, tmp_timeout);
 			return -ETIMEDOUT;
 		} else if (wait_ret > 0) {
 			wait_ret = 0;
@@ -264,12 +266,12 @@ STATIC int auth_wait_procname(struct auth_task_node *node, int timeout)
 	} else if (timeout == AUTH_EVENT_NO_TIMEOUT_FLAG) { /* timeout = -1, always wait, no timeout */
 		wait_ret = wait_event_interruptible(node->wait_queue, atomic_read(&node->status) == 1);
 	} else {
-		pr_err("Invalid parameter.(timeout=%d)\n", timeout);
+		pr_err_ratelimited("Invalid parameter.(timeout=%d)\n", timeout);
 		return -EINVAL;
 	}
 
 	if (wait_ret != 0) {
-		pr_err("IOCTL_GET_PROCNAME: auth wait_event func err, err_ret=%ld\n", wait_ret);
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: auth wait_event func err, err_ret=%ld\n", wait_ret);
 		return (wait_ret == -ERESTARTSYS) ? (-ERESTARTSYS) : (-1);
 	}
 
@@ -292,13 +294,13 @@ STATIC int auth_get_procname(pid_t tgid, int timeout, unsigned long arg)
 	}
 	mutex_unlock(&auth_task_mutex);
 	if (found == 0) {
-		pr_err("IOCTL_GET_PROCNAME: not found cur pid\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: not found cur pid\n");
 		return -EFAULT;
 	}
 
 	ret = auth_wait_procname(node, timeout);
 	if (ret != 0) {
-		pr_err("IOCTL_GET_PROCNAME: auth_wait_procname failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: auth_wait_procname failed\n");
 		auth_del_node(node);
 		return ret;
 	}
@@ -306,16 +308,16 @@ STATIC int auth_get_procname(pid_t tgid, int timeout, unsigned long arg)
 	if (node->proc_info.proc_name[0] == '\0') {
 		mutex_unlock(&auth_task_mutex);
 		auth_del_node(node);
-		pr_err("IOCTL_GET_PROCNAME: proc name is null\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: proc name is null\n");
 		return -EFAULT;
 	}
 	if (copy_to_user((void __user *)((uintptr_t)arg), (void *)(&node->proc_info), sizeof(struct proc_info)) != 0) {
 		mutex_unlock(&auth_task_mutex);
 		auth_del_node(node);
-		pr_err("IOCTL_GET_PROCNAME: copy_to_user failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: copy_to_user failed\n");
 		return -EFAULT;
 	}
-	pr_info("IOCTL_GET_PROCNAME: pid=%d, procname=%s\n", node->proc_info.pid, node->proc_info.proc_name);
+	pr_info_ratelimited("IOCTL_GET_PROCNAME: pid=%d, procname=%s\n", node->proc_info.pid, node->proc_info.proc_name);
 	mutex_unlock(&auth_task_mutex);
 	auth_del_node(node);
 
@@ -330,27 +332,27 @@ STATIC int ioctl_get_procname(ktime_t current_time, unsigned long arg)
 
 	ret = auth_check_frequency(tgid, current_time);
 	if (ret != 0) {
-		pr_err("IOCTL_GET_PROCNAME: auth_check_frequency failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: auth_check_frequency failed\n");
 		return ret;
 	}
 
 	if (copy_from_user((void *)&info, (void __user *)(uintptr_t)arg, sizeof(struct proc_info)) != 0) {
-		pr_err("IOCTL_GET_PROCNAME: copy_from_user failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: copy_from_user failed\n");
 		return -EFAULT;
 	}
 
 	ret = auth_add_node(tgid);
 	if (ret != 0) {
-		pr_err("IOCTL_GET_PROCNAME: add_auth_node failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: add_auth_node failed\n");
 		return ret;
 	}
-	pr_info("IOCTL_GET_PROCNAME: wake up iammgr select\n");
+	pr_info_ratelimited("IOCTL_GET_PROCNAME: wake up iammgr select\n");
 	// notify iammgr process select/poll function
 	wake_up_interruptible(&poll_wait_queue);
 
 	ret = auth_get_procname(tgid, info.timeout, arg);
 	if (ret != 0) {
-		pr_err("IOCTL_GET_PROCNAME: auth_get_procname failed\n");
+		pr_err_ratelimited("IOCTL_GET_PROCNAME: auth_get_procname failed\n");
 		return ret;
 	}
 
@@ -372,16 +374,16 @@ STATIC int ioctl_get_pid(unsigned long arg)
 
 	if (found == 0) {
 		mutex_unlock(&auth_task_mutex);
-		pr_err("IOCTL_GET_PID: auth_task_list not pid need auth\n");
+		pr_err_ratelimited("IOCTL_GET_PID: auth_task_list not pid need auth\n");
 		return -EAGAIN;
 	}
 
 	if (copy_to_user((void __user *)((uintptr_t)arg), (void *)(&node->proc_info), sizeof(struct proc_info)) != 0) {
 		mutex_unlock(&auth_task_mutex);
-		pr_err("IOCTL_GET_PID: copy_to_user failed\n");
+		pr_err_ratelimited("IOCTL_GET_PID: copy_to_user failed\n");
 		return -EFAULT;
 	}
-	pr_info("IOCTL_GET_PID: pid: %d\n", node->proc_info.pid);
+	pr_info_ratelimited("IOCTL_GET_PID: pid: %d\n", node->proc_info.pid);
 	mutex_unlock(&auth_task_mutex);
 
 	return 0;
@@ -394,7 +396,7 @@ STATIC int ioctl_set_procname(unsigned long arg)
 	int found = 0;
 
 	if (copy_from_user((void *)&info, (void __user *)(uintptr_t)arg, sizeof(struct proc_info)) != 0) {
-		pr_err("IOCTL_SET_PROCNAME: copy_from_user failed\n");
+		pr_err_ratelimited("IOCTL_SET_PROCNAME: copy_from_user failed\n");
 		return -EFAULT;
 	}
 
@@ -404,7 +406,7 @@ STATIC int ioctl_set_procname(unsigned long arg)
 			// proc_name length is the same no verification required
 			if (strscpy(node->proc_info.proc_name, info.proc_name, AUTH_PROCNAME_SIZE + 1) < 0) {
 				mutex_unlock(&auth_task_mutex);
-				pr_err("IOCTL_SET_PROCNAME: strscpy failed\n");
+				pr_err_ratelimited("IOCTL_SET_PROCNAME: strscpy failed\n");
 				return -EFAULT;
 			}
 			found = 1;
@@ -414,11 +416,11 @@ STATIC int ioctl_set_procname(unsigned long arg)
 
 	if (found == 0) {
 		mutex_unlock(&auth_task_mutex);
-		pr_err("IOCTL_SET_PROCNAME: cannot found pid in list\n");
+		pr_err_ratelimited("IOCTL_SET_PROCNAME: cannot found pid in list\n");
 		return -EFAULT;
 	}
 
-	pr_info("IOCTL_SET_PROCNAME: pid=%d, procname=%s\n", node->proc_info.pid, node->proc_info.proc_name);
+	pr_info_ratelimited("IOCTL_SET_PROCNAME: pid=%d, procname=%s\n", node->proc_info.pid, node->proc_info.proc_name);
 	atomic_set(&node->status, 1);
 	wake_up_interruptible(&node->wait_queue);
 	mutex_unlock(&auth_task_mutex);
@@ -432,7 +434,7 @@ STATIC long auth_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	ktime_t current_time = ktime_get();
 
 	if ((file == NULL) || (arg == 0)) {
-		pr_err("invalid param, file or arg is NULL\n");
+		pr_err_ratelimited("invalid param, file or arg is NULL\n");
 		return -EINVAL;
 	}
 
@@ -447,7 +449,7 @@ STATIC long auth_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		ret = ioctl_set_procname(arg);
 		break;
 	default:
-		pr_err("unsupported command\n");
+		pr_err_ratelimited("unsupported command\n");
 		ret = -EINVAL;
 		break;
 	}

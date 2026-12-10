@@ -22,6 +22,7 @@
 static struct vdm_opcode_to_event g_msgq_vdm_opcode[] = {
 	{VDM_VENDER_OPCODE_NODE_TO_FM, VDM_NODE_TO_FM_BUS_CONTROLLER_PORT_RESET, UED_EVENT_PORT_MSGQ_MSG, 0},
 	{VDM_VENDER_OPCODE_NODE_TO_FM, VDM_NODE_TO_FM_UBMEM_PORT_RESET, UED_EVENT_UB_MEM_MSGQ_MSG, 0},
+	{VDM_VENDER_OPCODE_NODE_TO_FM, VDM_NODE_TO_FM_DFX_SNAPSHOT, UED_EVENT_UBNL_MSGQ_MSG, 0},
 };
 
 STATIC int msgq_vdm_opcode_to_event_id(struct msg_pkt *pkt, struct ued_published_event *ued_event)
@@ -52,8 +53,16 @@ STATIC int msgq_vdm_opcode_to_event_id(struct msg_pkt *pkt, struct ued_published
 STATIC int msgq_vdm_to_event_id(struct msgq_event *event, struct ued_published_event *ued_event)
 {
 	struct msg_pkt *pkt = (struct msg_pkt *)(event->data);
-	u8 msg_code = pkt->header.msgetah.msg_code;
-	u8 sub_msg_code = pkt->header.msgetah.sub_msg_code;
+	u8 msg_code;
+	u8 sub_msg_code;
+
+	if (event->len < sizeof(struct msg_pkt_header_kernel)) {
+		mctrlq_err("VDM msg too short. (len=%u)\n", event->len);
+		return -EINVAL;
+	}
+
+	msg_code = pkt->header.msgetah.msg_code;
+	sub_msg_code = pkt->header.msgetah.sub_msg_code;
 
 	if (msg_code != UB_MSG_CODE_VDM) {
 		mctrlq_err("Invalid msg code. (msg_code=%u; sub_msg_code=%u)\n", msg_code, sub_msg_code);
@@ -61,6 +70,10 @@ STATIC int msgq_vdm_to_event_id(struct msgq_event *event, struct ued_published_e
 	}
 
 	if (sub_msg_code == VDM_SUB_MSG_CODE_VENDER) {
+		if (event->len < sizeof(struct msg_pkt_header_kernel) + sizeof(struct vdm_pkt_header)) {
+			mctrlq_err("VDM vender msg too short. (len=%u)\n", event->len);
+			return -EINVAL;
+		}
 		return msgq_vdm_opcode_to_event_id(pkt, ued_event);
 	}
 

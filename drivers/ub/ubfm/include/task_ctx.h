@@ -212,7 +212,7 @@ static inline int _task_ctx_init(struct task_ctx_domain *domain, struct task_ctx
 	int tgid, void *priv, void (*release)(struct task_ctx *ctx))
 {
 	int ret = 0;
-	(void)ubfm_strncpy(ctx->name, TASK_COMM_LEN, current->comm, TASK_COMM_LEN);
+	(void)ubfm_strncpy(ctx->name, TASK_COMM_LEN, current->comm, TASK_COMM_LEN - 1);
 	ctx->tgid = tgid;
 	ctx->priv = priv;
 	mutex_init(&ctx->mutex);

@@ -20,13 +20,4 @@
 #define FPGA_INT_MSI_STATUS(vec_idx)		(0x40 + (vec_idx) * 4)
 #define FPGA_INT_MSI_MASK(vec_idx)		  (0x80 + (vec_idx) * 4)
 
-#define FPGA_CTRLQ_INT_SHIFT			0
-#define FPGA_CTRLQ_INT_MASK			 0x1FFFF
-#define FPGA_MSGQ_INT_SHIFT			 17
-#define FPGA_MSGQ_INT_MASK			  0x1
-#define FPGA_ABNORMAL_INT_SHIFT		 18
-#define FPGA_ABNORMAL_INT_MASK		  0x1
-#define FPGA_RAS_INT_SHIFT			  19
-#define FPGA_RAS_INT_MASK			   0x1
-
 #endif

@@ -378,7 +378,6 @@ int linkcom_get_recv_status(struct read_pkt_ctx *ctx)
 
 	/* no abnormal scenario has been triggered */
 	if ((ctx->dbg_reg.rsv_reg_8 == 0) && (ctx->dbg_reg.rsv_reg_4 == 0)) {
-		linkcom_info("28 and 24 is all zero, normal\n");
 		ctx->status = NORMAL_STS;
 		return 0;
 	}

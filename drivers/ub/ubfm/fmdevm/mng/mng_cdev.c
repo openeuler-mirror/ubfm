@@ -131,20 +131,20 @@ static int mng_init_cdev_device(dev_t devno, struct class *dev_class, struct cde
 	ret = cdev_add(cdev, dev->devt, 1);
 	if (ret != 0) {
 		mng_err("Cdev add failed. (ret=%d)\n", ret);
-		goto err_cdev;
+		cdev->kobj.parent = NULL;
+		goto err;
 	}
 	ret = device_add(dev); /* cdev_add and cdev_alloc are Rollback by cdev_del */
 	if (ret != 0) {
 		mng_err("Cdev add device failed. (ret=%d)\n", ret);
-		goto err_dev;
+		goto err;
 	}
 	*pdev = dev;
 	*pcdev = cdev;
 	return 0;
 
-err_dev:
+err:
 	cdev_del(cdev);
-err_cdev:
 	put_device(dev);
 	return ret;
 }

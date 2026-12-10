@@ -184,6 +184,7 @@ int linkcom_ucd_recv_link_pkt(u32 dev_id, void *in, u32 in_len, void *out, u32 o
 	ret = (int)copy_to_user((void *)kin->pkt_buff, tmp_para.pktBuff, tmp_para.recvLen);
 	if (ret != 0) {
 		linkcom_err("copy_func_from failed. (ret=%d)\n", ret);
+		ret = -EFAULT;
 		goto recv_pkt_exit;
 	}
 	kout->reason = tmp_para.reason;

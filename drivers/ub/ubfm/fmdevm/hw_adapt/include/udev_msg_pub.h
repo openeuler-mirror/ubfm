@@ -111,8 +111,8 @@ struct udev_msg_die_cfg {
 	u8 urma_ue0_guid[MAMI_GUID_LEN];
 	u32 cdma_soft_ue0;
 	u32 ue_segment_num : 8;
-	u32 sup_ppp_msg : 1;
-	u32 urma_soft_ue0 : 23;
+	u32 msg_cap : 16;
+	u32 rsv : 8;
 	u32 port_num;
 	u64 ub_io_decoder_hpa_base;
 	u64 ub_io_decoder_hpa_size;

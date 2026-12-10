@@ -31,6 +31,8 @@ struct uid_intr {
 	struct uid_intr_ops ops;
 };
 
+static uid_irq_quiesce_cb g_uid_irq_quiesce_cb;
+
 struct uid_intr_inst {
 	enum uid_intr_type type;
 	atomic_t init_flag; /* atomic_cmpxchg guards uninit paths to avoid double-free of workqueue */
@@ -83,6 +85,35 @@ int uid_register_intr(enum uid_intr_type type, struct uid_intr_attr *attr, struc
 	return 0;
 }
 EXPORT_SYMBOL_GPL(uid_register_intr);
+
+int uid_register_irq_quiesce(uid_irq_quiesce_cb cb)
+{
+	if (cb == NULL) {
+		uid_err("Invalid para. (cb=NULL)\n");
+		return -EINVAL;
+	}
+
+	mutex_lock(&uid_intr_mutex);
+	if (g_uid_irq_quiesce_cb != NULL) {
+		mutex_unlock(&uid_intr_mutex);
+		uid_err("Quiesce cb already registered.\n");
+		return -EEXIST;
+	}
+
+	g_uid_irq_quiesce_cb = cb;
+	mutex_unlock(&uid_intr_mutex);
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(uid_register_irq_quiesce);
+
+void uid_unregister_irq_quiesce(void)
+{
+	mutex_lock(&uid_intr_mutex);
+	g_uid_irq_quiesce_cb = NULL;
+	mutex_unlock(&uid_intr_mutex);
+}
+EXPORT_SYMBOL_GPL(uid_unregister_irq_quiesce);
 
 static void uid_intr_top_half_pre_handle(struct uid_intr *intr, u32 udevid, enum uid_intr_type type, u64 para)
 {
@@ -280,6 +311,9 @@ static int uid_init_intr_inst(struct uid_dev_ctx *d_ctx)
 
 		ret = uid_alloc_intr_wq(d_ctx->udevid, intr_inst);
 		if (ret != 0) {
+			if (intr->ops.owner != NULL) {
+				module_put(intr->ops.owner);
+			}
 			mutex_unlock(&uid_intr_mutex);
 			uid_uninit_intr_inst(d_ctx);
 			return ret;
@@ -361,6 +395,12 @@ static void uid_dev_ctx_recycle_by_type(struct array_ctx *ctx, void *priv)
 
 void uid_uninit_all_intr_inst_by_type(enum uid_intr_type type)
 {
+	uid_irq_quiesce_cb cb = g_uid_irq_quiesce_cb;
+
+	if (cb != NULL) {
+		cb();
+	}
+
 	array_ctx_for_each_safe(uid_dev_domain, &type, uid_dev_ctx_recycle_by_type);
 }
 

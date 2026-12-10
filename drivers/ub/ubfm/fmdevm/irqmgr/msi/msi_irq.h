@@ -21,8 +21,9 @@
 #include "ubfm_common.h"
 #include "fpga_adapter_kern.h"
 
-#define UDEV_MSI_IRQ_VECTOR_NUM			 16
-#define MSI_IRQ_NAME_LEN					32
+#define UDEV_MSI_IRQ_VECTOR_NUM		16
+#define UDEV_MSI_X_IRQ_VECTOR_NUM	31
+#define MSI_IRQ_NAME_LEN			32
 
 struct pci_msi_data;
 struct msi_irq_data {
@@ -39,7 +40,7 @@ struct pci_msi_data {
 	u32 irqnum;
 	const struct fpga_ops *fpga_ops;
 	struct pci_dev *dev;
-	struct msi_irq_data irq_data[UDEV_MSI_IRQ_VECTOR_NUM];
+	struct msi_irq_data irq_data[UDEV_MSI_X_IRQ_VECTOR_NUM];
 	struct mutex mtx_lock;
 	struct list_head entry;
 };

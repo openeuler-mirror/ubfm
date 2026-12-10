@@ -212,7 +212,7 @@ int ulog_kern_dump_snapshot(char **buf, uint32_t *buf_len, uint32_t *read_size, 
 		return -ENOSPC;
 	}
 
-	if (*buf_len < written) {
+	if (*buf_len <= written) {
 		return -ENOSPC;
 	}
 

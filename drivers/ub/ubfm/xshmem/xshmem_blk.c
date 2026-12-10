@@ -51,7 +51,7 @@ STATIC int blk_algo_pool_init(struct xshm_pool *xp, struct xshm_reg_arg *arg)
 		(arg->pool_size == 0U) || (arg->block_size == 0U) ||
 		(arg->pool_size > XSHMEM_MAX_POOL_SIZE) ||
 		(arg->block_size > XSHMEM_MAX_BLOCK_SIZE)) {
-		pr_err("input size invalid, pool_size: %lu, blk_size: %u\n",
+		pr_err_ratelimited("input size invalid, pool_size: %lu, blk_size: %u\n",
 			arg->pool_size, arg->block_size);
 		return -EINVAL;
 	}
@@ -60,7 +60,7 @@ STATIC int blk_algo_pool_init(struct xshm_pool *xp, struct xshm_reg_arg *arg)
 	ctrl = kvmalloc(sizeof(*ctrl) + sizeof(long) * BITS_TO_LONGS(block_cnt),
 		GFP_KERNEL | __GFP_ACCOUNT | __GFP_ZERO);
 	if (ctrl == NULL) {
-		pr_err("kvmalloc for blk_ctrl failed\n");
+		pr_err_ratelimited("kvmalloc for blk_ctrl failed\n");
 		return -ENOMEM;
 	}
 
@@ -96,7 +96,7 @@ STATIC int blk_algo_block_alloc(struct xshm_pool *xp, struct xshm_block *blk)
 	struct blk_ctrl *ctrl = (struct blk_ctrl *)(xp->private_obj);
 
 	if (size > (unsigned long)(ctrl->block_size)) {
-		pr_err("the alloc size too big\n");
+		pr_err_ratelimited("the alloc size too big\n");
 		return -EINVAL;
 	}
 
@@ -109,7 +109,7 @@ STATIC int blk_algo_block_alloc(struct xshm_pool *xp, struct xshm_block *blk)
 	}
 
 	if (idx < 0) {
-		pr_err("no free BLOCK left in the POOL\n");
+		pr_err_ratelimited("no free BLOCK left in the POOL\n");
 		return (int)idx;
 	}
 

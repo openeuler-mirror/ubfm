@@ -255,7 +255,30 @@ STATIC int port_info_init_ub_lane_mode(u32 devid, u32 die_num, u32 die_nl_num, s
 	return 0;
 }
 
-static void port_info_init_tgtid_index(u32 die_id, u32 is_rx, u8 *data, u32 num, struct port_info_table *table)
+#ifdef FPGA_MODE_ENABLE
+/*
+ * In the n7 fpga 2P*1die scenario, the nl_id of each die must be continuous (0,1,2,3...),
+ * but the nl_id reported(0,1,4,5) by imp has gaps. Therefore nl 4/5 are converted to
+ * nl 2/3 to keep the nl_id continuous, and nl 2/3 are converted to nl 4/5
+ * to avoid duplicate phyport after the conversion.
+ */
+static u32 convert_dst_nl_id(u32 dst_nl_id)
+{
+	if (dst_nl_id == 2) { /* nl 2 */
+		return 4; /* return 4 to avoid repeat 2 */
+	} else if (dst_nl_id == 3) { /* nl 3 */
+		return 5; /* return 5 to avoid repeat 3 */
+	} else if (dst_nl_id == 4) { /* chang nl 4 to nl 2 */
+		return 2; /* chang nl 4 to nl 2 */
+	} else if (dst_nl_id == 5) { /* nl 5 */
+		return 3; /* chang nl 5 to nl 3 */
+	} else {
+		return dst_nl_id;
+	}
+}
+#endif
+
+static void port_info_init_tgtid_index(u32 devid, u32 die_id, bool is_rx, u8 *data, u32 num, struct port_info_table *table)
 {
 	u32 i, dst_nl_id, dst_port_id, phyport;
 	u8 phyport_to_index[DEV_PORT_MAX_NUM];
@@ -263,13 +286,22 @@ static void port_info_init_tgtid_index(u32 die_id, u32 is_rx, u8 *data, u32 num,
 
 	for (i = 0; i < num && i < table->port_num; i++) {
 		dst_nl_id = GET_DST_NL_ID(data[i]);
+#ifdef FPGA_MODE_ENABLE
+		if (feature_kern_is_ndie(devid)) {
+			/*
+			 * n7 2P: imp reports nl_id with gaps, convert it to continuous
+			 * nl_id before calculating phyport.
+			 */
+			dst_nl_id = convert_dst_nl_id(dst_nl_id);
+		}
+#endif
 		dst_port_id = GET_DST_PORT_ID(data[i]);
 		phyport = dst_nl_id * NL_PORT_MAX_NUM + dst_port_id;
 		if (phyport >= DEV_PORT_MAX_NUM) {
 			continue;
 		}
 		phyport_to_index[phyport] = (u8)i;
-		if (is_rx == 1) {
+		if (is_rx) {
 			table->rxpa_tgtid_table[die_id][i] = phyport;
 		} else {
 			table->tx_tpp_tgtid_table[die_id][i] = phyport;
@@ -282,7 +314,7 @@ static void port_info_init_tgtid_index(u32 die_id, u32 is_rx, u8 *data, u32 num,
 			continue;
 		}
 
-		if (is_rx == 1) {
+		if (is_rx) {
 			table->entry[i].rxpa_tgtid_index[die_id] = phyport_to_index[phyport];
 		} else {
 			table->entry[i].tx_ppp_tgtid_index[die_id] = phyport_to_index[phyport];
@@ -322,7 +354,7 @@ static int port_info_init_rx_tgtid_table(u32 devid, u32 die_num, u32 nl_num, str
 				return ret;
 			}
 
-			port_info_init_tgtid_index(die_id, 1, data, entry_num, table);
+			port_info_init_tgtid_index(devid, die_id, true, data, entry_num, table);
 			break;
 		}
 	}
@@ -346,7 +378,7 @@ static int port_info_init_tx_tgtid_table(u32 devid, u32 die_num, struct port_inf
 			return ret;
 		}
 
-		port_info_init_tgtid_index(die_id, 0, data, entry_num, table);
+		port_info_init_tgtid_index(devid, die_id, false, data, entry_num, table);
 	}
 
 	return 0;

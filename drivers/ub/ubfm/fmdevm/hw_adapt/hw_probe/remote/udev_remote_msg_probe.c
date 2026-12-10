@@ -501,7 +501,7 @@ static int _udev_mgmtq_send_ue_type_info_msg(u32 dev_id, u32 conn_type, struct m
 	rsq_vdm_hdr = (struct vdm_pkt_header *)rsp_data->payload;
 	rsp_pld = (struct vdm_get_ue_type_rsp_pld *)((void *)rsq_vdm_hdr + sizeof(struct vdm_pkt_header));
 	if (rsp_pld->segment_num > num) {
-		hw_warn("segment_num err. (req seg num=%u; resp seg num=%u)\n", num, rsp_pld->segment_num);
+		hw_warn("segment_num mismatch. (req seg num=%u; resp seg num=%u)\n", num, rsp_pld->segment_num);
 	}
 	real_num = MIN(rsp_pld->segment_num, num);
 	ret = ubfm_memcpy(&out_data->type_info[start_idx], (size_t)num * sizeof(struct udev_ue_type_seg_rsp), rsp_pld->data, sizeof(struct udev_ue_type_seg_rsp) * real_num);

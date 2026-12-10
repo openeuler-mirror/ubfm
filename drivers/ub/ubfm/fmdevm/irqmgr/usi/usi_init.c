@@ -56,6 +56,8 @@ static u32 g_is_register_irq;
 static atomic_t g_die_irq[DEV_DIE_MAX_NUM] = {0};
 static wait_queue_head_t g_irq_wq;
 static struct task_struct *g_client_task;
+static bool g_client_stopping;
+static bool g_client_ucd_registered;
 
 LIST_HEAD(g_usi_irq_vector_list);
 DEFINE_MUTEX(g_usi_irq_vector_lock);
@@ -132,7 +134,10 @@ STATIC int vsock_client_start(void *data)
 exit:
 	usi_info("vsock client thread exit\n");
 	vsock_client_exit();
-	g_client_task = NULL;
+	mutex_lock(&g_client_task_lock);
+	if (g_client_task == current)
+		g_client_task = NULL;
+	mutex_unlock(&g_client_task_lock);
 	return 0;
 }
 
@@ -142,7 +147,7 @@ STATIC int vsock_client_start_open(u32 devid, void *in, u32 in_len, void *out, u
 	struct vsock_msg_pkt send_msg = {0}, recv_msg = {0};
 
 	mutex_lock(&g_client_task_lock);
-	if (udev_get_env_mode() != ENV_VSOCK_CLIENT || g_client_task != NULL) {
+	if (udev_get_env_mode() != ENV_VSOCK_CLIENT || g_client_task != NULL || g_client_stopping) {
 		mutex_unlock(&g_client_task_lock);
 		return 0;
 	}
@@ -182,18 +187,37 @@ STATIC int vsock_client_start_open(u32 devid, void *in, u32 in_len, void *out, u
 	return 0;
 }
 
+static void usi_client_stop(void)
+{
+	struct task_struct *task;
+
+	mutex_lock(&g_client_task_lock);
+	task = g_client_task;
+	g_client_task = NULL;
+	if (task) {
+		g_client_stopping = true;
+		get_task_struct(task);
+	}
+	mutex_unlock(&g_client_task_lock);
+
+	if (task) {
+		/* Wake up the client thread blocked in kernel_recvmsg so kthread_stop can return. */
+		vsock_client_shutdown();
+		kthread_stop(task);
+		put_task_struct(task);
+		mutex_lock(&g_client_task_lock);
+		g_client_stopping = false;
+		mutex_unlock(&g_client_task_lock);
+	}
+}
+
 STATIC int vsock_client_end_open(u32 devid, void *in, u32 in_len, void *out, u32 out_len)
 {
 	if (udev_get_env_mode() != ENV_VSOCK_CLIENT) {
 		return 0;
 	}
 
-	mutex_lock(&g_client_task_lock);
-	if (g_client_task) {
-		kthread_stop(g_client_task);
-		g_client_task = NULL;
-	}
-	mutex_unlock(&g_client_task_lock);
+	usi_client_stop();
 	return 0;
 }
 
@@ -450,13 +474,59 @@ static void usi_dev_free_irqs(struct ub_entity *uent)
 
 		for (i = 0; i < USI_IRQ_VEC_NUM; i++) {
 			irq_data = &pos->vector[i];
+			if (irq_data->irq < 0) {
+				continue;
+			}
 			(void)free_irq(irq_data->irq, irq_data);
+			irq_data->irq = -1;
 		}
 		kfree(pos);
 	}
 	mutex_unlock(&g_usi_irq_vector_lock);
 	usi_ub_disable_intr(uent);
 	usi_ub_unset_user_info(uent);
+}
+
+static void usi_free_all_irqs(void)
+{
+	struct usi_irq_data_vector *pos = NULL;
+	struct usi_irq_data *irq_data = NULL;
+	struct ub_entity *uent = NULL;
+	bool freed;
+	int i;
+
+	mutex_lock(&g_usi_irq_vector_lock);
+	list_for_each_entry(pos, &g_usi_irq_vector_list, entry) {
+		freed = false;
+		for (i = 0; i < USI_IRQ_VEC_NUM; i++) {
+			irq_data = &pos->vector[i];
+			if (irq_data->irq < 0) {
+				continue;
+			}
+			(void)free_irq(irq_data->irq, irq_data);
+			irq_data->irq = -1;
+			freed = true;
+		}
+
+		if (!freed) {
+			continue;
+		}
+
+		uent = usi_ub_get_ent_by_eid(pos->vector[0].eid);
+		if (uent == NULL) {
+			usi_err("Get entity failed. (devid=%u; die_id=%u; eid=%u)\n", pos->vector[0].devid,
+					pos->vector[0].dieid, pos->vector[0].eid);
+			continue;
+		}
+		usi_ub_disable_intr(uent);
+	}
+	mutex_unlock(&g_usi_irq_vector_lock);
+}
+
+STATIC void usi_uid_irq_quiesce_cb(void)
+{
+	usi_free_all_irqs();
+	usi_info("Quiesce all usi irqs done.\n");
 }
 
 static int usi_dev_irq_init(struct ub_entity *uent)
@@ -697,7 +767,11 @@ STATIC void usi_irq_vector_destroy(void)
 
 		for (i = 0; i < USI_IRQ_VEC_NUM; i++) {
 			irq_data = &pos->vector[i];
+			if (irq_data->irq < 0) {
+				continue;
+			}
 			(void)free_irq(irq_data->irq, irq_data);
+			irq_data->irq = -1;
 		}
 
 		uent = usi_ub_get_ent_by_eid(pos->vector[0].eid);
@@ -875,13 +949,36 @@ int usi_server_reg_handler(void)
 	return ret;
 }
 
+static void usi_client_quiesce(void)
+{
+	if (g_client_ucd_registered) {
+		usi_unregister_ucd_cmd();
+		g_client_ucd_registered = false;
+	}
+
+	usi_client_stop();
+}
+
 int usi_init(void)
 {
 	int ret;
 	u32 i;
 
 	if (udev_get_env_mode() == ENV_VSOCK_CLIENT) {
-		return usi_register_ucd_cmd();
+		ret = usi_register_ucd_cmd();
+		if (ret != 0) {
+			return ret;
+		}
+		g_client_ucd_registered = true;
+
+		ret = uid_register_irq_quiesce(usi_client_quiesce);
+		if (ret != 0) {
+			usi_err("Register quiesce failed. (ret=%d)\n", ret);
+			usi_unregister_ucd_cmd();
+			g_client_ucd_registered = false;
+			return ret;
+		}
+		return 0;
 	}
 
 	ret = usi_ubus_api_init();
@@ -914,24 +1011,34 @@ int usi_init(void)
 		return ret;
 	}
 
+	ret = uid_register_irq_quiesce(usi_uid_irq_quiesce_cb);
+	if (ret != 0) {
+		usi_err("Register quiesce failed. (ret=%d)\n", ret);
+		goto quiesce_fail;
+	}
+
 	usi_info("Register usi success.\n");
 	return 0;
+
+quiesce_fail:
+	usi_ub_unregister_driver(&g_ctrl_ue_driver);
+	if (udev_get_env_mode() != ENV_VSOCK_SERVER) {
+		(void)udm_notifier_unregister(MODULE_USI_NAME);
+	}
+	usi_ubus_api_uninit();
+	return ret;
 }
 DECLARE_FEATURE_AUTO_INIT(usi_init, FEATURE_LOADER_STAGE_6);
 
 void usi_uninit(void)
 {
 	if (udev_get_env_mode() == ENV_VSOCK_CLIENT) {
-		usi_unregister_ucd_cmd();
-		mutex_lock(&g_client_task_lock);
-		if (g_client_task) {
-			kthread_stop(g_client_task);
-			g_client_task = NULL;
-		}
-		mutex_unlock(&g_client_task_lock);
+		uid_unregister_irq_quiesce();
+		usi_client_quiesce();
 		return;
 	}
 
+	uid_unregister_irq_quiesce();
 	usi_irq_vector_destroy();
 	usi_ub_unregister_driver(&g_ctrl_ue_driver);
 	if (udev_get_env_mode() != ENV_VSOCK_SERVER) {

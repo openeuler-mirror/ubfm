@@ -172,7 +172,7 @@ STATIC int xshmem_pool_attach(struct xshm_task *task, struct xshm_pool *xp)
 	if (node == NULL) {
 		node = kmalloc(sizeof(*node), GFP_KERNEL | __GFP_ACCOUNT);
 		if (unlikely(node == NULL)) {
-			pr_err("alloc xshm_task_pool_node failed\n");
+			pr_err_ratelimited("alloc xshm_task_pool_node failed\n");
 			return -ENOMEM;
 		}
 		node->regcnt = 1;
@@ -192,7 +192,7 @@ STATIC int xshmem_pool_attach(struct xshm_task *task, struct xshm_pool *xp)
 		task->pool_count++;
 	} else {
 		if (node->regcnt == INT_MAX) {
-			pr_err("xshm_task_pool_node reg count overflow\n");
+			pr_err_ratelimited("xshm_task_pool_node reg count overflow\n");
 			return -EOVERFLOW;
 		}
 		node->regcnt++;
@@ -250,7 +250,7 @@ STATIC int xshmem_pool_detach(struct xshm_task *task, struct xshm_pool *xp)
 		return 0;
 	}
 
-	pr_err("the POOL has already been detached\n");
+	pr_err_ratelimited("the POOL has already been detached\n");
 	return -ESRCH;
 }
 
@@ -268,7 +268,7 @@ STATIC struct xshm_pool *xshmem_pool_create(struct xshm_pool_algo *algo, struct 
 	xp = kmalloc(sizeof(*xp) + key_len + 1U, GFP_KERNEL | __GFP_ACCOUNT);
 	if (unlikely(xp == NULL)) {
 		mutex_unlock(&xshmem_mutex);
-		pr_err("alloc pool memory failed\n");
+		pr_err_ratelimited("alloc pool memory failed\n");
 		return (struct xshm_pool *)ERR_PTR(-ENOMEM);
 	}
 	xp->key_len = (int)key_len;
@@ -283,7 +283,7 @@ STATIC struct xshm_pool *xshmem_pool_create(struct xshm_pool_algo *algo, struct 
 	if (ret < 0) {
 		mutex_unlock(&xshmem_mutex);
 		kfree(xp);
-		pr_err("init hook failed\n");
+		pr_err_ratelimited("init hook failed\n");
 		return (struct xshm_pool *)ERR_PTR(ret);
 	}
 
@@ -295,7 +295,7 @@ STATIC struct xshm_pool *xshmem_pool_create(struct xshm_pool_algo *algo, struct 
 			mutex_unlock(&xshmem_mutex);
 			algo->xshm_pool_free(xp);
 			kfree(xp);
-			pr_err("idr alloc failed\n");
+			pr_err_ratelimited("idr alloc failed\n");
 			return (struct xshm_pool *)ERR_PTR(id);
 		}
 	}
@@ -328,7 +328,7 @@ STATIC struct xshm_pool *xshmem_pool_register(struct xshm_pool_algo *algo, struc
 		if ((arg->key_len == (unsigned int)(xp->key_len)) && (strncmp(arg->key, xp->key, arg->key_len) == 0)) {
 			if ((xp->algo != algo) || (algo->xshm_pool_same(xp, arg) == 0)) {
 				mutex_unlock(&xshmem_mutex);
-				pr_err("the pool reg arg check failed\n");
+				pr_err_ratelimited("the pool reg arg check failed\n");
 				return (struct xshm_pool *)ERR_PTR(-EINVAL);
 			}
 			goto exist;
@@ -392,24 +392,24 @@ STATIC int ioctl_xshmem_pool_register(struct xshm_task *task, unsigned long arg)
 
 	if (copy_from_user(&reg_arg, (struct xshmem_reg_arg __user *)arg,
 		sizeof(reg_arg)) != 0) {
-		pr_err("register: copy_from_user failed\n");
+		pr_err_ratelimited("register: copy_from_user failed\n");
 		return -EFAULT;
 	}
 
 	algo = xshmem_find_algo(reg_arg.algo);
 	if (unlikely(algo == NULL)) {
-		pr_err("unsupported algorithm\n");
+		pr_err_ratelimited("unsupported algorithm\n");
 		return -ENODEV;
 	}
 
 	key_len = reg_arg.key_len;
 	if ((key_len == 0U) || (key_len > XSHM_KEY_SIZE)) {
-		pr_err("tag_len invalid\n");
+		pr_err_ratelimited("tag_len invalid\n");
 		return -EINVAL;
 	}
 
 	if (copy_from_user(key, (char __user *)reg_arg.key, key_len) != 0) {
-		pr_err("copy tag from user failed\n");
+		pr_err_ratelimited("copy tag from user failed\n");
 		return -EFAULT;
 	}
 	key[key_len] = '\0';
@@ -430,7 +430,7 @@ STATIC int ioctl_xshmem_pool_unregister(struct xshm_task *task, unsigned long ar
 
 	xp = xshmem_pool_get((int)arg);
 	if (xp == NULL) {
-		pr_err("couldn't find the pool\n");
+		pr_err_ratelimited("couldn't find the pool\n");
 		return -ENODEV;
 	}
 
@@ -462,12 +462,12 @@ STATIC int ioctl_xshmem_block_alloc(struct xshm_pool *xp, struct xshm_task_pool_
 
 	blk = kmalloc(sizeof(*blk), GFP_KERNEL | __GFP_ACCOUNT);
 	if (unlikely(blk == NULL)) {
-		pr_err("alloc xshm_block memory failed\n");
+		pr_err_ratelimited("alloc xshm_block memory failed\n");
 		return -ENOMEM;
 	}
 	cnt = kmalloc(sizeof(*cnt), GFP_KERNEL | __GFP_ACCOUNT);
 	if (unlikely(cnt == NULL)) {
-		pr_err("alloc xshm_task_block_cnt memory failed\n");
+		pr_err_ratelimited("alloc xshm_task_block_cnt memory failed\n");
 		kfree(blk);
 		return -ENOMEM;
 	}
@@ -476,7 +476,7 @@ STATIC int ioctl_xshmem_block_alloc(struct xshm_pool *xp, struct xshm_task_pool_
 	mutex_lock(&xp->xp_block_mutex);
 	ret = xp->algo->xshm_block_alloc(xp, blk);
 	if (ret < 0) {
-		pr_err("block_alloc failed, alloc size: %lu, ret: %d\n", arg->size, ret);
+		pr_err_ratelimited("block_alloc failed, alloc size: %lu, ret: %d\n", arg->size, ret);
 		kfree(blk);
 		kfree(cnt);
 	} else {
@@ -519,12 +519,12 @@ STATIC int ioctl_xshmem_block_get(struct xshm_pool *xp, struct xshm_task_pool_no
 			cnt = kmalloc(sizeof(*cnt), GFP_KERNEL | __GFP_ACCOUNT);
 			if (cnt == NULL) {
 				mutex_unlock(&xp->xp_block_mutex);
-				pr_err("get:alloc xshm_task_block_cnt memory failed\n");
+				pr_err_ratelimited("get:alloc xshm_task_block_cnt memory failed\n");
 				return -ENOMEM;
 			}
 
 			if (blk->refcnt == INT_MAX) {
-				pr_err("xshm_block ref count overflow, current ref: %d\n", blk->refcnt);
+				pr_err_ratelimited("xshm_block ref count overflow, current ref: %d\n", blk->refcnt);
 				kfree(cnt);
 				ret = -EOVERFLOW;
 			} else {
@@ -533,7 +533,7 @@ STATIC int ioctl_xshmem_block_get(struct xshm_pool *xp, struct xshm_task_pool_no
 			}
 		} else {
 			if ((cnt->refcnt == INT_MAX) || (blk->refcnt == INT_MAX)) {
-				pr_err("ref overflow, xshm_task_block_cnt ref: %d, xshm_block ref: %d\n",
+				pr_err_ratelimited("ref overflow, xshm_task_block_cnt ref: %d, xshm_block ref: %d\n",
 					cnt->refcnt, blk->refcnt);
 				ret = -EOVERFLOW;
 			} else {
@@ -542,7 +542,7 @@ STATIC int ioctl_xshmem_block_get(struct xshm_pool *xp, struct xshm_task_pool_no
 			}
 		}
 	} else {
-		pr_err("get unalloced block\n");
+		pr_err_ratelimited("get unalloced block\n");
 		ret = -ENODEV;
 	}
 	mutex_unlock(&xp->xp_block_mutex);
@@ -564,7 +564,7 @@ STATIC int ioctl_xshmem_block_put(struct xshm_pool *xp, struct xshm_task_pool_no
 		cnt = find_task_block_cnt(node, blk);
 		if (cnt == NULL) {
 			mutex_unlock(&xp->xp_block_mutex);
-			pr_err("the TASK cannot put the block\n");
+			pr_err_ratelimited("the TASK cannot put the block\n");
 			return -EPERM;
 		}
 		cnt->refcnt--;
@@ -575,7 +575,7 @@ STATIC int ioctl_xshmem_block_put(struct xshm_pool *xp, struct xshm_task_pool_no
 		if (blk->refcnt == 0)
 			xshmem_block_destroy(xp, blk);
 	} else {
-		pr_err("free unalloced block\n");
+		pr_err_ratelimited("free unalloced block\n");
 		ret = -ENODEV;
 	}
 	mutex_unlock(&xp->xp_block_mutex);
@@ -592,19 +592,19 @@ STATIC int ioctl_xshmem_block_common(struct xshm_task *task, unsigned int cmd, u
 	struct xshm_block_arg *usr_arg = (struct xshm_block_arg __user *)arg;
 
 	if (copy_from_user(&block_arg, usr_arg, sizeof(block_arg)) != 0) {
-		pr_err("copy_from_user failed\n");
+		pr_err_ratelimited("copy_from_user failed\n");
 		return -EFAULT;
 	}
 
 	xp = xshmem_pool_get(block_arg.pool_id);
 	if (xp == NULL) {
-		pr_err("invalid pool_id\n");
+		pr_err_ratelimited("invalid pool_id\n");
 		return -EINVAL;
 	}
 	node = find_task_pool_node(task, xp);
 	if (node == NULL) {
 		xshmem_pool_put(xp);
-		pr_err("TASK is not attached to POOL\n");
+		pr_err_ratelimited("TASK is not attached to POOL\n");
 		return -EINVAL;
 	}
 
@@ -624,7 +624,7 @@ STATIC int ioctl_xshmem_block_common(struct xshm_task *task, unsigned int cmd, u
 		ret = ioctl_xshmem_block_put(xp, node, (unsigned int)(block_arg.offset));
 		break;
 	default:
-		pr_err("%s pid %d unknown cmd\n", __func__, current->pid);
+		pr_err_ratelimited("%s pid %d unknown cmd\n", __func__, current->pid);
 		break;
 	}
 
@@ -652,7 +652,7 @@ STATIC long xshmem_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		ret = ioctl_xshmem_block_common(task, cmd, arg);
 		break;
 	default:
-		pr_err("unsupported command\n");
+		pr_err_ratelimited("unsupported command\n");
 		ret = -EINVAL;
 		break;
 	}
@@ -672,7 +672,7 @@ STATIC int xshmem_release(struct inode *inode, struct file *file)
 
 	list_for_each_entry_safe(node, tmp, &task->list_head, task_node) {
 		if (node->regcnt > 1)
-			pr_warn("Not all user unregister the POOL, id:%d\n", node->pool->pool_id);
+			pr_warn_ratelimited("Not all user unregister the POOL, id:%d\n", node->pool->pool_id);
 
 		spin_lock(&node->pool->xp_task_spinlock);
 		list_del(&node->pool_node);

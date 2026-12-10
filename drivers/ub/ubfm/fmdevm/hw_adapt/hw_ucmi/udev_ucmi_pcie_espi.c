@@ -647,7 +647,7 @@ int ucmi_pcie_cfg_axi(u32 devid, u32 axi_id)
 	}
 
 	if (read_back_data != node->axi_val) {
-		hw_warn("Axi cfg read back check failed. (devid=%u; axi_id=%u; read_back_data=%#x; expect=%#llx)\n", devid,
+		hw_warn("Axi cfg read back mismatch. (devid=%u; axi_id=%u; read_back_data=%#x; expect=%#llx)\n", devid,
 				axi_id, read_back_data, node->axi_val);
 	}
 #endif
@@ -1175,6 +1175,10 @@ STATIC ssize_t ucmi_pcie_info_show(struct device *dev, struct device_attribute *
 			node_4m->win_4m_id, node_4m->win_4m_fpga_addr, node_4m->win_4m_fpga_val, node_4m->name,
 			node_4m->aligned_addr, node_4m->axi_id, axi->axi_val, node_4m->win_4m_acc);
 		if (ret > 0) {
+			if (ret >= (int)(PAGE_SIZE - count)) {
+				count = (ssize_t)(PAGE_SIZE - 1);
+				break;
+			}
 			count += (ssize_t)ret;
 		}
 	}
@@ -1184,7 +1188,11 @@ STATIC ssize_t ucmi_pcie_info_show(struct device *dev, struct device_attribute *
 	if (last_item_idx != 0 && PAGE_SIZE > count) {
 		ret = UBFM_SPRINTF(buf + count, PAGE_SIZE - count, "more ...\n");
 		if (ret > 0) {
-			count += (ssize_t)ret;
+			if (ret >= (int)(PAGE_SIZE - count)) {
+				count = (ssize_t)(PAGE_SIZE - 1);
+			} else {
+				count += (ssize_t)ret;
+			}
 		}
 	}
 
@@ -1298,7 +1306,7 @@ static int ucmi_store_axi_in_ures(u32 devid, struct ucmi_pcie_win_cfg *cfg)
 	for (i = 0; i < die_num; i++) {
 		ret = get_axiid_by_high_addr(cfg, nbar_addr[i], &axiid);
 		if (ret != 0) {
-			hw_warn("get axiid failed. (devid=%u; ret=%d; dieid=%u)\n", devid, ret, i);
+			hw_warn("axiid unmatched, skip. (devid=%u; ret=%d; dieid=%u)\n", devid, ret, i);
 			continue;
 		}
 		axi_id_info.ucmi_axi_id_val[i] = axiid;
@@ -1448,7 +1456,7 @@ static int ucmi_pcie_read_axi_inner(u32 devid, struct ucmi_pcie_win_cfg *cfg, u3
 	virt_axi_acc = (u64)(uintptr_t)pcie_info->virt_ucmi_addr + node->axi_addr - pcie_info->ucmi_reg_base;
 	ret = ldst_back_readl_kern(devid, virt_axi_acc, axi_val);
 	if (ret != 0) {
-		hw_warn("Ldst back read failed. (devid=%u; axi_id=%u)\n", devid, axi_id);
+		hw_warn("Ldst back read unavailable. (devid=%u; axi_id=%u)\n", devid, axi_id);
 		return ret;
 	}
 

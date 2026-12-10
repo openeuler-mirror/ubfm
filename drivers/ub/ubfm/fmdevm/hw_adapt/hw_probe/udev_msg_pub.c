@@ -267,7 +267,7 @@ STATIC int msg_generate_die_info(u32 devid, struct udev_die_cfg_kernel *die_cfg,
 	die_cfg->port_num = (u8)msg_die_cfg->port_num;
 	die_cfg->ue_num = msg_die_cfg->total_ue_num;
 	die_cfg->body_mask = (u8)msg_die_cfg->body_mask;
-	die_cfg->urma_soft_ue0 = msg_die_cfg->sup_ppp_msg;
+	die_cfg->urma_soft_ue0 = msg_die_cfg->msg_cap;
 	return 0;
 }
 

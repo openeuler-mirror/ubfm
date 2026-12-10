@@ -76,7 +76,7 @@ STATIC int msi_pci_data_add(struct pci_msi_data *data)
 	tmp->dev = data->dev;
 	tmp->fpga_ops = data->fpga_ops;
 
-	for (i = 0; i < UDEV_MSI_IRQ_VECTOR_NUM; i++) {
+	for (i = 0; i < UDEV_MSI_X_IRQ_VECTOR_NUM; i++) {
 		tmp->irq_data[i].irq = -1;
 	}
 
@@ -121,7 +121,7 @@ STATIC irqreturn_t msi_irq_handler(int irq, void *dev_id)
 	const struct fpga_ops *fpga_ops = msi_data->fpga_ops;
 	struct uid_irq_info irq_info = {0};
 	struct timespec64 ts = {0};
-	u32 status = 0;
+	msi_int_reg msi_reg = {0};
 
 	(void)ktime_get_real_ts64(&ts);
 	irq_info.irq_time = ((u64)ts.tv_sec * MSEC_PER_SEC) + ((u64)ts.tv_nsec / NSEC_PER_MSEC);
@@ -131,15 +131,15 @@ STATIC irqreturn_t msi_irq_handler(int irq, void *dev_id)
 		return IRQ_NONE;
 	}
 
-	(void)fpga_ops->read_irq_status(irq_data->devid, irq_data->irq_idx, &status);
-	if ((status & FPGA_CTRLQ_INT_MASK) != 0) {
+	(void)fpga_ops->read_irq_status(irq_data->devid, irq_data->irq_idx, &msi_reg);
+	if (msi_reg.ctrlq_int != 0) {
 		irq_info.irq_para.ctrlq.in_irq = 1;
 		irq_info.irq_para.ctrlq.dieid = (irq_data->irq_idx & 0xFF);
-		irq_info.irq_para.ctrlq.chan_status = status;
+		irq_info.irq_para.ctrlq.chan_status = msi_reg.ctrlq_int;
 		uid_trigger_intr(irq_data->devid, UID_TYPE_CTRLQ, irq_info);
 	}
 
-	if ((status & (FPGA_RAS_INT_MASK << FPGA_RAS_INT_SHIFT)) != 0) {
+	if (msi_reg.ras_int != 0) {
 		irq_info.irq_para.ras.in_irq = 1;
 		/* one interrupt per DIE, here irq_idx is equivalent to passing the die id to the RAS module */
 		irq_info.irq_para.ras.dieid = (irq_data->irq_idx & 0xFF);
@@ -147,20 +147,26 @@ STATIC irqreturn_t msi_irq_handler(int irq, void *dev_id)
 	}
 
 	/* Clear int status */
-	(void)fpga_ops->write_irq_status(irq_data->devid, irq_data->irq_idx, status);
+	(void)fpga_ops->write_irq_status(irq_data->devid, irq_data->irq_idx, msi_reg);
 	return IRQ_HANDLED;
 }
 
 STATIC void msi_irq_enable(struct msi_irq_data *irq_data)
 {
 	struct pci_msi_data *msi_data = irq_data->msi_data;
-	(void)msi_data->fpga_ops->write_irq_mask(irq_data->devid, irq_data->irq_idx, 0xBFFFF);
+	msi_int_reg mask_reg = {0};
+
+	mask_reg.msgq_int = 1;
+	mask_reg.ras_int = 1;
+	mask_reg.ctrlq_int = ((u64)FPGA_CTRLQ_INT_HIGH_MASK << FPGA_CTRLQ_INT_SHIFT) | FPGA_CTRLQ_INT_LOW_MASK;
+	(void)msi_data->fpga_ops->write_irq_mask(irq_data->devid, irq_data->irq_idx, mask_reg);
 }
 
 STATIC void msi_irq_disable(struct msi_irq_data *irq_data)
 {
 	struct pci_msi_data *msi_data = irq_data->msi_data;
-	(void)msi_data->fpga_ops->write_irq_mask(irq_data->devid, irq_data->irq_idx, 0x0);
+	msi_int_reg mask_reg = {0};
+	(void)msi_data->fpga_ops->write_irq_mask(irq_data->devid, irq_data->irq_idx, mask_reg);
 }
 
 static int msi_alloc_irq_vectors(u32 devid, chip_ub_mng *chip_mng)
@@ -175,11 +181,13 @@ static int msi_alloc_irq_vectors(u32 devid, chip_ub_mng *chip_mng)
 	}
 
 	msi_data.devnum = chip_mng->devnum;
-	ret = pci_alloc_irq_vectors(msi_data.dev, UDEV_MSI_IRQ_VECTOR_NUM, UDEV_MSI_IRQ_VECTOR_NUM,
-								PCI_IRQ_MSI | PCI_IRQ_MSIX);
-	if (ret != UDEV_MSI_IRQ_VECTOR_NUM) {
+	ret = pci_alloc_irq_vectors(msi_data.dev, UDEV_MSI_X_IRQ_VECTOR_NUM, UDEV_MSI_X_IRQ_VECTOR_NUM, PCI_IRQ_MSIX);
+	if (ret <= 0) {
+		ret = pci_alloc_irq_vectors(msi_data.dev, UDEV_MSI_IRQ_VECTOR_NUM, UDEV_MSI_IRQ_VECTOR_NUM, PCI_IRQ_MSI);
+	}
+	if (ret <= 0) {
 		msi_err("Alloc msi irq failed. (devid=%u; ret=%d)\n", devid, ret);
-		return ret;
+		goto free_vectors;
 	}
 
 	msi_data.irqnum = (u32)ret;
@@ -188,19 +196,23 @@ static int msi_alloc_irq_vectors(u32 devid, chip_ub_mng *chip_mng)
 	msi_data.fpga_ops = fpga_ops_get();
 	if (msi_data.fpga_ops == NULL) {
 		msi_err("Get fpga ops failed. (devid=%u; devnum=%u)\n", devid, chip_mng->devnum);
-		pci_free_irq_vectors(msi_data.dev);
-		return -ENOMEM;
+		ret = -ENOMEM;
+		goto free_vectors;
 	}
 
 	ret = msi_pci_data_add(&msi_data);
 	if (ret != 0) {
 		msi_err("Add msi data failed. (devid=%u; devnum=%u; ret=%d)\n", devid, chip_mng->devnum, ret);
-		pci_free_irq_vectors(msi_data.dev);
-		return ret;
+		goto free_vectors;
 	}
 
 	msi_info("Add msi data success. (devid=%u; devnum=%u)\n", devid, chip_mng->devnum);
 	return 0;
+
+free_vectors:
+	pci_free_irq_vectors(msi_data.dev);
+	pci_dev_put(msi_data.dev);
+	return ret;
 }
 
 static int msi_dev_request_irqs(u32 devid, chip_ub_mng *chip_mng, struct pci_msi_data *msi_data)
@@ -224,8 +236,8 @@ static int msi_dev_request_irqs(u32 devid, chip_ub_mng *chip_mng, struct pci_msi
 	mutex_lock(&msi_data->mtx_lock);
 	for (i = 0; i < (u32)die_num; i++) {
 		vector_idx = chip_mng->msi_start + i;
-		if (vector_idx >= UDEV_MSI_IRQ_VECTOR_NUM) {
-			msi_err("Invalid msi vector idx. (devid=%u; idx=%u; msi_start=%u)\n", devid, i, chip_mng->msi_start);
+		if (vector_idx >= msi_data->irqnum) {
+			msi_err("Invalid msi vector idx. (devid=%u; idx=%u; msi_start=%u; irqnum=%u)\n", devid, i, chip_mng->msi_start, msi_data->irqnum);
 			ret = -EINVAL;
 			goto fail;
 		}
@@ -299,8 +311,8 @@ static void msi_dev_free_irqs(u32 devid, chip_ub_mng *chip_mng, struct pci_msi_d
 	mutex_lock(&msi_data->mtx_lock);
 	for (i = 0; i < (u32)die_num; i++) {
 		vector_idx = chip_mng->msi_start + i;
-		if (vector_idx >= UDEV_MSI_IRQ_VECTOR_NUM) {
-			msi_err("Invalid msi vector idx. (devid=%u; idx=%u; msi_start=%u)\n", devid, i, chip_mng->msi_start);
+		if (vector_idx >= msi_data->irqnum) {
+			msi_err("Invalid msi vector idx. (devid=%u; idx=%u; msi_start=%u; irqnum=%u)\n", devid, i, chip_mng->msi_start, msi_data->irqnum);
 			break;
 		}
 
@@ -374,6 +386,33 @@ static void msi_dev_uninit(u32 devid, struct udev_hw_identify *hw)
 	msi_dev_free_irqs(devid, &chip_mng, msi_data);
 }
 
+STATIC void msi_uid_irq_quiesce_cb(void)
+{
+	struct msi_irq_data *irq_data = NULL;
+	struct pci_msi_data *pos = NULL;
+	u32 i;
+
+	mutex_lock(&g_msi_pci_data_lock);
+	list_for_each_entry(pos, &g_msi_pci_data_list, entry) {
+		mutex_lock(&pos->mtx_lock);
+		for (i = 0; i < UDEV_MSI_X_IRQ_VECTOR_NUM; i++) {
+			irq_data = &pos->irq_data[i];
+			if (irq_data->irq < 0) {
+				continue;
+			}
+
+			(void)free_irq(irq_data->irq, irq_data);
+			irq_data->irq = -1;
+
+			msi_irq_disable(irq_data);
+		}
+		mutex_unlock(&pos->mtx_lock);
+	}
+	mutex_unlock(&g_msi_pci_data_lock);
+
+	msi_info("Quiesce all msi irqs done.\n");
+}
+
 static void msi_pci_data_destroy(void)
 {
 	struct pci_msi_data *pos = NULL;
@@ -383,7 +422,7 @@ static void msi_pci_data_destroy(void)
 	mutex_lock(&g_msi_pci_data_lock);
 	list_for_each_entry_safe(pos, tmp, &g_msi_pci_data_list, entry) {
 		list_del(&pos->entry);
-		for (i = 0; i < UDEV_MSI_IRQ_VECTOR_NUM; i++) {
+		for (i = 0; i < UDEV_MSI_X_IRQ_VECTOR_NUM; i++) {
 			if (pos->irq_data[i].irq == -1) {
 				continue;
 			}
@@ -392,6 +431,8 @@ static void msi_pci_data_destroy(void)
 		}
 
 		pci_free_irq_vectors(pos->dev);
+		pci_dev_put(pos->dev);
+		pos->dev = NULL;
 		pos->fpga_ops = NULL;
 		mutex_destroy(&pos->mtx_lock);
 		kfree(pos);
@@ -440,13 +481,21 @@ int msi_init(void)
 		return ret;
 	}
 
+	ret = uid_register_irq_quiesce(msi_uid_irq_quiesce_cb);
+	if (ret != 0) {
+		msi_err("Register quiesce failed. (ret=%d)\n", ret);
+		(void)udm_notifier_unregister(MODULE_MSI_NAME);
+		return ret;
+	}
+
 	return 0;
 }
 DECLARE_FEATURE_AUTO_INIT(msi_init, FEATURE_LOADER_STAGE_6);
 
 void msi_uninit(void)
 {
-	msi_pci_data_destroy();
+	uid_unregister_irq_quiesce();
 	(void)udm_notifier_unregister(MODULE_MSI_NAME);
+	msi_pci_data_destroy();
 }
 DECLARE_FEATURE_AUTO_UNINIT(msi_uninit, FEATURE_LOADER_STAGE_6);
