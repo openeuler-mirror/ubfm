@@ -127,7 +127,7 @@ STATIC int udev_espi_get_hw_info(struct udev_espi *espi, u32 *chip_type)
 		return -EINVAL;
 	}
 	ucmi_win = list_first_entry(&addr_info->win_list, struct udev_ucmi_win, entry);
-	hw_info("Debug: remote addr = %#llx, size=%u\n", ucmi_win->ucmi_off + UCMI_BASE, addr.size);
+	hw_info("remote addr = %#llx, size=%u\n", ucmi_win->ucmi_off + UCMI_BASE, addr.size);
 	ret = udev_get_hw_info(MAMI_ANY_DEVID, ucmi_win->ucmi_off + UCMI_BASE, addr.size, &espi->hw);
 	ucmi_put_addr_info(UDEV_ESPI, addr.devid);
 	if (ret != 0) {
@@ -284,6 +284,7 @@ int udev_espi_probe(struct platform_device *pdev)
 
 	return 0;
 uninit_espi:
+	udev_espi_unmap_remote_reg(espi);
 	udev_espi_master_uninit(espi);
 uninit_ucmi:
 	ucmi_uninit(UDEV_ESPI, espi);
@@ -299,6 +300,7 @@ int udev_espi_remove(struct platform_device *pdev)
 
 	if (espi != NULL) {
 		platform_set_drvdata(pdev, NULL);
+		udev_espi_unmap_remote_reg(espi);
 		udev_espi_master_uninit(espi);
 		ucmi_uninit(UDEV_ESPI, espi);
 		udev_free_espi(espi);

@@ -106,7 +106,7 @@ static int mctrlq_get_die_num(u32 devid, u32 *die_num)
 
 static int mctrlq_get_udie_ver(u32 devid, enum mami_udie_version *ver)
 {
-	u64 value;
+	u64 value = 0;
 	int ret;
 
 	ret = ures_get_key_value(devid, MAMI_UDIE_VER, &value);

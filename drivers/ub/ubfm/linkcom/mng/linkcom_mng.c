@@ -52,8 +52,8 @@
 #define UE_AXI_ADDR_NUM_PER_DIE    3
 static const u32 g_ue_axi_id_table[UE_AXI_ADDR_NUM_PER_DIE] = {3, 7, 11}; // per die: 3, 7, 11, 12, 16
 
-#define CTRLQ_NUM_ASCEND_V2        1
-#define CTRLQ_NUM_KUNPENG960       2
+#define CTRLQ_NUM_ASCEND_V2        2
+#define CTRLQ_NUM_KUNPENG960       1
 #define CTRLQ_NUM_DEFAULT          0
 
 #define TX_TYPE_BEFORE_EC          1
@@ -301,11 +301,20 @@ void linkcom_init_chan_inst(struct linkcom_dev_inst *dev_inst)
 	}
 }
 
-void linkcom_core_release_lst_rsrc(struct linkcom_chan_inst *chan_inst)
+void linkcom_core_release_lst_rsrc(struct linkcom_chan_inst *chan_inst, u32 pid, TASK_TIME_TYPE time)
 {
 	linkcom_flush_recv_pkt_work(&chan_inst->work, &chan_inst->work_run_flag);
 	mutex_lock(&chan_inst->lock);
+	/* The channel may have been reopened by another process while flushing work. Only release it if it still
+	 * belongs to the caller, otherwise the new owner's resources would be destroyed.
+	 */
+	if ((chan_inst->app_pid != pid) || (chan_inst->time != time)) {
+		mutex_unlock(&chan_inst->lock);
+		return;
+	}
 	linkcom_del_all_list_node(&chan_inst->head, chan_inst->que_id);
+	chan_inst->app_pid = 0;
+	chan_inst->time = 0;
 	chan_inst->occupy_status = FUNC_IDLE_STS;
 	mutex_unlock(&chan_inst->lock);
 }
@@ -317,18 +326,21 @@ static void linkcom_uninit_chan_inst(struct linkcom_dev_inst *dev_inst)
 	u32 i = 0;
 
 	for (i = 0; i < chan_num; i++) {
+		u32 pid;
+		TASK_TIME_TYPE time;
+
 		chan_inst = &dev_inst->chan_inst[i];
 		if (chan_inst->occupy_status == FUNC_IDLE_STS) {
 			continue;
 		}
 
 		mutex_lock(&chan_inst->lock);
-		chan_inst->app_pid = 0;
-		chan_inst->time = 0;
+		pid = chan_inst->app_pid;
+		time = chan_inst->time;
 		linkcom_core_chan_eventctx_recycle(chan_inst);
 		mutex_unlock(&chan_inst->lock);
 
-		linkcom_core_release_lst_rsrc(chan_inst);
+		linkcom_core_release_lst_rsrc(chan_inst, pid, time);
 		linkcom_info("uninit dev[%u] chan[%u] mng success.\n", dev_inst->dev_id, i);
 	}
 }

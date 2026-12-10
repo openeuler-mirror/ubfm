@@ -19,7 +19,7 @@
 struct linkcom_dev_inst *linkcom_get_dev_inst(u32 devid);
 void linkcom_put_dev_inst(struct linkcom_dev_inst *d_ctx);
 
-void linkcom_core_release_lst_rsrc(struct linkcom_chan_inst *chan_inst);
+void linkcom_core_release_lst_rsrc(struct linkcom_chan_inst *chan_inst, u32 pid, TASK_TIME_TYPE time);
 
 void linkcom_sched_recv_pkt_work(struct delayed_work *work, u32 *work_run_flag);
 void linkcom_flush_recv_pkt_work(struct delayed_work *work, u32 *work_run_flag);

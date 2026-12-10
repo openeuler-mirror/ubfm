@@ -174,12 +174,9 @@ int linkcom_core_close_link_pkt(u32 dev_id, u32 chan_id, u32 pid)
 		return -EINVAL;
 	}
 	linkcom_core_chan_eventctx_recycle(chan_inst);
-
-	chan_inst->app_pid = 0;
-	chan_inst->time = 0;
 	mutex_unlock(&chan_inst->lock);
 
-	linkcom_core_release_lst_rsrc(chan_inst);
+	linkcom_core_release_lst_rsrc(chan_inst, pid, time);
 	linkcom_put_dev_inst(dev_inst);
 
 	linkcom_info("close link channel success, dev_id[%u] chan_id[%u]\n", dev_id, chan_id);
@@ -443,13 +440,13 @@ int linkcom_core_inband_read_rpkt(struct linkcom_dev_inst *dev_inst, struct link
 		return -EINVAL;
 	}
 	ret = linkcom_inband_read_rpkt(&id_inst, &(chan_inst->head), &pkt_num);
-	/* consider multi-packet scenario returning error midway */
-	if ((ret == 0 || pkt_num > 0)) {
+	if (pkt_num > 0) {
 		linkcom_event_signal(chan_inst, pkt_num);
 	}
 	mutex_unlock(&chan_inst->lock);
 
-	if (ret == 0) {
+	/* consider multi-packet scenario returning error midway */
+	if ((ret == 0) || (pkt_num > 0)) {
 		chan_inst->wq.flag = 1;
 		wake_up(&(chan_inst->wq.head));
 	}

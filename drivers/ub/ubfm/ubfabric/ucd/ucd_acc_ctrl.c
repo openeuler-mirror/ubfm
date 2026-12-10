@@ -72,7 +72,7 @@ STATIC int ucd_get_install_path(char *path, u32 size)
 	const char *tag_context = "InstallPathParam=";
 	u32 tag_size;
 	char *ppath = path;
-	char *ppath_end = path + size;
+	char *ppath_end = path + size - 1; /* left one byte for \0 */
 	char *buf = NULL;
 	char *p = NULL;
 	char ch;

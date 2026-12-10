@@ -31,7 +31,7 @@ static const char * const faultmgr_assertion_table[] = {
 	"One-Time event"		 /* 2 */
 };
 
-#define MAX_PARALLEL_REG_NUM			8		   /* to avoid too many simultaneous userspace requests, limit to a maximum of 8 concurrent users getting fault events */
+#define MAX_PARALLEL_REG_NUM	8	/* to avoid too many simultaneous userspace requests, limit to a maximum of 8 concurrent users getting fault events */
 
 void faultmgr_wq_wakeup(void)
 {

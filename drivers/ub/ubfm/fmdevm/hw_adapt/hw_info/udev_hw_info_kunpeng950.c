@@ -399,7 +399,10 @@ int udev_add_chip_kunpeng960_2p_info(void)
 	hw_info.addr_mem[UDEV_DIE0].addr_num = ARRAY_SIZE(chip_kunpeng960_chip0_mem_list);
 	hw_info.addr_reg[UDEV_DIE0].addr_list = chip_kunpeng960_chip0_die0_reg_list;
 	hw_info.addr_reg[UDEV_DIE0].addr_num = ARRAY_SIZE(chip_kunpeng960_chip0_die0_reg_list);
-
+#ifdef FPGA_MODE_ENABLE
+	hw_info.addr_reg[UDEV_DIE1].addr_list = chip_kunpeng960_chip1_die0_reg_list;
+	hw_info.addr_reg[UDEV_DIE1].addr_num = ARRAY_SIZE(chip_kunpeng960_chip1_die0_reg_list);
+#else
 	hw_info.addr_mem[UDEV_DIE1].addr_list = NULL;
 	hw_info.addr_mem[UDEV_DIE1].addr_num = 0;
 	hw_info.addr_reg[UDEV_DIE1].addr_list = chip_kunpeng960_chip0_die1_reg_list;
@@ -414,7 +417,7 @@ int udev_add_chip_kunpeng960_2p_info(void)
 	hw_info.addr_mem[UDEV_DIE3].addr_num = 0;
 	hw_info.addr_reg[UDEV_DIE3].addr_list = chip_kunpeng960_chip1_die1_reg_list;
 	hw_info.addr_reg[UDEV_DIE3].addr_num = ARRAY_SIZE(chip_kunpeng960_chip1_die1_reg_list);
-
+#endif
 	hw_info.key_value_list = chip_kunpeng960_key_value_list;
 	hw_info.key_value_num = ARRAY_SIZE(chip_kunpeng960_key_value_list);
 	hw_info.hsec_mem_list = hsec_mem_list_with_mdp;

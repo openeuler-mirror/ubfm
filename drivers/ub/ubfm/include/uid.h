@@ -36,8 +36,8 @@ typedef union {
 	} ras;
 	struct {
 		u64 dieid : 8;
-		u64 chan_status : 17;
-		u64 rsv : 38;
+		u64 chan_status : 45;
+		u64 rsv : 10;
 		u64 in_irq : 1;
 	} ctrlq;
 	struct {
@@ -75,6 +75,11 @@ int uid_unregister_intr(enum uid_intr_type type);
 
 /* called by the interrupt service routine in top half of the interruption */
 void uid_trigger_intr(u32 udevid, enum uid_intr_type type, struct uid_irq_info irq_info);
+
+typedef void (*uid_irq_quiesce_cb)(void);
+
+int uid_register_irq_quiesce(uid_irq_quiesce_cb cb);
+void uid_unregister_irq_quiesce(void);
 
 #endif
 

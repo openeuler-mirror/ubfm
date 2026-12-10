@@ -182,8 +182,6 @@ static int ubcl_to_die_cfg(u32 devid, struct ncl_com_glb_cfg *ubcl, struct udev_
 		hw_err("Get hw identify failed.(ret=%d, devid=%u)\n", ret, devid);
 		return ret;
 	}
-	die_cfg->ue_info[0].ue_init = 1;
-	die_cfg->ue_info[0].ue_type = MAMI_KERN_UE_TYPE_UBC_UE;
 	if (hw.chip_type == MAMI_KERN_TYPE_ASCEND_V2) {
 		cdma_ue_index = CDMA_UE_INDEX_V2_ASCEND_V2;
 		global_mue_id_start = URMA_MUE_START_INDEX_V2;
@@ -200,10 +198,27 @@ static int ubcl_to_die_cfg(u32 devid, struct ncl_com_glb_cfg *ubcl, struct udev_
 		mue_end_index = URMA_MUE_END_INDEX_SSD;
 		global_vue_id_start = URMA_VUE_START_INDEX_SSD;
 	}
+
+	if (die_cfg->ue_num == 0) {
+		hw_err("ue_num too small. (ue_num=%u)\n", die_cfg->ue_num);
+		return -EINVAL;
+	}
+	if (cdma_ue_index >= die_cfg->ue_num) {
+		hw_err("cdma_ue_index out of range. (cdma_ue_index=%u; ue_num=%u)\n", cdma_ue_index, die_cfg->ue_num);
+		return -EINVAL;
+	}
+	if (ubcl->ue_info.mue_num > NCL_MUE_NUM) {
+		hw_err("invalid mue_num. (mue_num=%u, max=%u)\n", ubcl->ue_info.mue_num, NCL_MUE_NUM);
+		return -EINVAL;
+	}
+
+	hw_info("ubcl to die cfg. (mue_num=%u;ubus_mue_num=%u)\n", ubcl->ue_info.mue_num, ubcl->ue_info.ubus_urma_mue_num);
+	die_cfg->ue_info[0].ue_init = 1;
+	die_cfg->ue_info[0].ue_type = MAMI_KERN_UE_TYPE_UBC_UE;
 	die_cfg->ue_info[cdma_ue_index].ue_init = 1;
 	die_cfg->ue_info[cdma_ue_index].ue_type = MAMI_KERN_UE_TYPE_CDMA_MUE;
-	hw_info("ubcl to die cfg. (mue_num=%u;ubus_mue_num=%u)\n", ubcl->ue_info.mue_num, ubcl->ue_info.ubus_urma_mue_num);
-	for (global_ue_id = mue_start_index; global_ue_id <= mue_end_index; global_ue_id++, idev_ue_id++) {
+	for (global_ue_id = mue_start_index; (global_ue_id <= mue_end_index) &&
+		(global_ue_id < die_cfg->ue_num); global_ue_id++, idev_ue_id++) {
 		if (idev_ue_id >= ubcl->ue_info.mue_num) {
 			break;
 		}
@@ -221,7 +236,8 @@ static int ubcl_to_die_cfg(u32 devid, struct ncl_com_glb_cfg *ubcl, struct udev_
 			global_mue_id_start++;
 			continue;
 		}
-		for (vue_id = 0; (vue_id < ubcl->ue_info.mue_info[ncl_mue_id].vue_num) && (global_vue_id_start < die_cfg->ue_num); vue_id++) {
+		for (vue_id = 0; (vue_id < ubcl->ue_info.mue_info[ncl_mue_id].vue_num) &&
+			(global_vue_id_start < die_cfg->ue_num); vue_id++) {
 			die_cfg->ue_info[global_vue_id_start].ue_type = MAMI_KERN_UE_TYPE_URMA_VUE;
 			die_cfg->ue_info[global_vue_id_start].ue_init = 1;
 			die_cfg->ue_info[global_vue_id_start].mue_index = global_mue_id_start;
@@ -286,14 +302,22 @@ static int default_ubcl_to_die_cfg(u32 devid, struct udev_die_cfg_from_bios *die
 		ubcl->ue_info.mue_info[ncl_mue_id].vue_num = vue_num;
 	}
 
+	if (die_cfg->ue_num == 0) {
+		hw_err("ue_num too small. (ue_num=%u)\n", die_cfg->ue_num);
+		return -EINVAL;
+	}
+	if (cdma_ue_index >= die_cfg->ue_num) {
+		hw_err("cdma_ue_index out of range. (cdma_ue_index=%u; ue_num=%u)\n", cdma_ue_index, die_cfg->ue_num);
+		return -EINVAL;
+	}
+	hw_info("ubcl to die cfg. (mue_num=%u;ubus_mue_num=%u)\n", ubcl->ue_info.mue_num, ubcl->ue_info.ubus_urma_mue_num);
 	die_cfg->ue_info[0].ue_init = 1;
 	die_cfg->ue_info[0].ue_type = MAMI_KERN_UE_TYPE_UBC_UE;
 	die_cfg->ue_info[cdma_ue_index].ue_init = 1;
 	die_cfg->ue_info[cdma_ue_index].vport_id = 1;
 	die_cfg->ue_info[cdma_ue_index].ue_type = MAMI_KERN_UE_TYPE_CDMA_MUE;
-
-	hw_info("ubcl to die cfg. (mue_num=%u;ubus_mue_num=%u)\n", ubcl->ue_info.mue_num, ubcl->ue_info.ubus_urma_mue_num);
-	for (global_ue_id = mue_start_index; global_ue_id <= mue_end_index; global_ue_id++, idev_ue_id++) {
+	for (global_ue_id = mue_start_index; (global_ue_id <= mue_end_index) &&
+		(global_ue_id < die_cfg->ue_num); global_ue_id++, idev_ue_id++) {
 		if (idev_ue_id >= ubcl->ue_info.mue_num) {
 			break;
 		}
@@ -313,7 +337,8 @@ static int default_ubcl_to_die_cfg(u32 devid, struct udev_die_cfg_from_bios *die
 			global_mue_id_start++;
 			continue;
 		}
-		for (vue_id = 0; vue_id < ubcl->ue_info.mue_info[ncl_mue_id].vue_num; vue_id++) {
+		for (vue_id = 0; (vue_id < ubcl->ue_info.mue_info[ncl_mue_id].vue_num) &&
+			(global_vue_id_start < die_cfg->ue_num); vue_id++) {
 			die_cfg->ue_info[global_vue_id_start].ue_type = MAMI_KERN_UE_TYPE_URMA_VUE;
 			die_cfg->ue_info[global_vue_id_start].mue_index = global_mue_id_start;
 			die_cfg->ue_info[global_vue_id_start].ue_init = 1;
@@ -329,7 +354,7 @@ static int default_ubcl_to_die_cfg(u32 devid, struct udev_die_cfg_from_bios *die
 static int stub_guid_ue_info(u32 devid, u32 udie_idx, struct udev_die_cfg_from_bios *die_cfg)
 {
 	char path_str[128]; /**** 128 is path str len ***/
-	u8 file_content[256]; /**** 256 is file content len ***/
+	u8 file_content[256] = {0}; /**** 256 is file content len ***/
 	int ret;
 
 	(void)UBFM_SPRINTF(path_str, sizeof(path_str), "/home/stub_dev%u_die%u_urma_guid", devid, udie_idx);
@@ -580,7 +605,7 @@ static int get_hw_chip_info(void *mem, u16 cfg_hdr_length, struct udev_chip_info
 	struct udev_cfg_info *cfg_info = NULL;
 	struct udev_chip *chip = NULL;
 	u8 i, j, *chip_num = NULL;
-	u16 die_info_size;
+	u16 cur_die_size;
 	u32 cfg_info_size = 0;
 	u16 need_access_length = sizeof(struct udev_cfg_hdr) + sizeof(struct udev_cfg_info) + sizeof(u8);  /* u8: chip number */
 
@@ -617,33 +642,44 @@ static int get_hw_chip_info(void *mem, u16 cfg_hdr_length, struct udev_chip_info
 			return -EINVAL;
 		}
 
-		die_info_size = 0;
 		bios_die_cfg = (void *)(chip->die_info);
 		for (j = 0; j < chip->udie_num; j++) {
+			if (USHRT_MAX - need_access_length < sizeof(struct udev_die_cfg_from_bios)) {
+				hw_err("die_info_size is invalid. (access_length=0x%x)\n", need_access_length);
+				return -EINVAL;
+			}
+			if (need_access_length + sizeof(struct udev_die_cfg_from_bios) > cfg_hdr_length) {
+				hw_err("Get die cfg failed. (access_length=0x%x; hdr_length=0x%x;"
+					"chip_num=%u; chip_index=%u; udie_num=%u; die_index=%u)\n",
+					need_access_length, cfg_hdr_length,
+					chip_info->chip_num, i, chip->udie_num, j);
+				return -EINVAL;
+			}
+
 			if (bios_die_cfg->ue_num > UE_MAX_NUM) {
 				hw_err("Invalid ue_num. (udie_num=%u; ue_num=%u)\n", j, bios_die_cfg->ue_num);
 				return -EINVAL;
 			}
-			die_info_size += (sizeof(struct udev_die_cfg_from_bios) +
-				(sizeof(struct udev_ue_info_from_bios) * bios_die_cfg->ue_num));
-			bios_die_cfg = (void *)bios_die_cfg + (sizeof(struct udev_die_cfg_from_bios) +
-				(sizeof(struct udev_ue_info_from_bios) * bios_die_cfg->ue_num));
+
+			cur_die_size = sizeof(struct udev_die_cfg_from_bios) +
+				sizeof(struct udev_ue_info_from_bios) * bios_die_cfg->ue_num;
+			if (USHRT_MAX - need_access_length < cur_die_size) {
+				hw_err("die_info_size is invalid. (access_length=0x%x; die_info_size=0x%x)\n",
+					need_access_length, cur_die_size);
+				return -EINVAL;
+			}
+			need_access_length += cur_die_size;
+			bios_die_cfg = (void *)bios_die_cfg + cur_die_size;
 		}
-		if (USHRT_MAX - need_access_length < die_info_size) {
-			hw_err("die_info_size is invalid. (access_length=0x%x; die_info_size=0x%x)\n",
-				need_access_length,
-				die_info_size);
-			return -EINVAL;
-		}
-		need_access_length += die_info_size;
+
 		if (need_access_length > cfg_hdr_length) {
-			hw_err("Get chip_index and udie_num failed. (access_length=0x%x; hdr_length=0x%x;"
-				"chip_num=%u; chip_index=%u; udie_num %u)\n", need_access_length, cfg_hdr_length,
-				chip_info->chip_num, i, chip->udie_num);
+			hw_err("Get die cfg failed. (access_length=0x%x; hdr_length=0x%x;"
+				"chip_num=%u; chip_index=%u; udie_num=%u)\n",
+				need_access_length, cfg_hdr_length, chip_info->chip_num, i, chip->udie_num);
 			return -EINVAL;
 		}
 		chip_info->chip[i] = chip;
-		chip = (void *)(chip->die_info) + die_info_size;
+		chip = (struct udev_chip *)bios_die_cfg;
 	}
 
 	chip_info->reserved = (u8 *)chip;

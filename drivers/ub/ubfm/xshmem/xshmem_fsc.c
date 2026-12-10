@@ -91,7 +91,7 @@ STATIC int fsc_algo_pool_init(struct xshm_pool *xp, struct xshm_reg_arg *arg)
 
 	if ((!IS_ALIGNED(arg->pool_size, XSHMEM_FSC_ALIGN)) || (arg->pool_size == 0U) ||
 		(arg->pool_size > XSHMEM_MAX_POOL_SIZE)) {
-		pr_err("input xshm_pool size invalid, size: %ld\n", arg->pool_size);
+		pr_err_ratelimited("input xshm_pool size invalid, size: %ld\n", arg->pool_size);
 		return -EINVAL;
 	}
 
@@ -159,7 +159,7 @@ STATIC struct fsc_block *find_free_block(struct fsc_ctrl *ctrl, u32 size)
 			if (block->size >= size)
 				return block;
 		}
-		pr_err("cannot find a xshmem_block\n");
+		pr_err_ratelimited("cannot find a xshmem_block\n");
 		return NULL;
 	} else {
 		return list_first_entry(&ctrl->free_list[type], struct fsc_block, free_node);
@@ -178,7 +178,7 @@ STATIC int split_new_block(struct fsc_ctrl *ctrl, struct fsc_block *block, u32 s
 	new_obj = kmalloc(sizeof(*new_obj), GFP_KERNEL | __GFP_ACCOUNT);
 	if (new_obj == NULL) {
 		fsc_insert_block(ctrl, block);
-		pr_err("split: alloc new_obj block memory failed\n");
+		pr_err_ratelimited("split: alloc new_obj block memory failed\n");
 		return -ENOMEM;
 	}
 	new_obj->start = block->start + size;
@@ -199,18 +199,18 @@ STATIC int fsc_algo_block_alloc(struct xshm_pool *xp, struct xshm_block *blk)
 	struct fsc_ctrl *ctrl = (struct fsc_ctrl *)(xp->private_obj);
 
 	if (blk->alloc_size >= XSHMEM_FSC_MAX_ALLOC_SIZE) {
-		pr_err("alloc size(%lu) not support\n", blk->alloc_size);
+		pr_err_ratelimited("alloc size(%lu) not support\n", blk->alloc_size);
 		return -EOVERFLOW;
 	}
 	size = (u32)(blk->alloc_size);
 	if (size == 0U) {
-		pr_err("alloc size invalid\n");
+		pr_err_ratelimited("alloc size invalid\n");
 		return -EINVAL;
 	}
 
 	aligned_size = ALIGN(size, XSHMEM_FSC_ALIGN);
 	if ((aligned_size < size) || (aligned_size >= XSHMEM_FSC_MAX_ALLOC_SIZE)) {
-		pr_err("alloc size too big\n");
+		pr_err_ratelimited("alloc size too big\n");
 		return -EOVERFLOW;
 	}
 
@@ -272,7 +272,7 @@ STATIC int fsc_algo_block_free(struct xshm_pool *xp, struct xshm_block *blk)
 	struct fsc_block *block = (struct fsc_block *)blk->private_obj;
 
 	if (block->is_free) {
-		pr_err("free unalloced block\n");
+		pr_err_ratelimited("free unalloced block\n");
 		return -EFAULT;
 	}
 

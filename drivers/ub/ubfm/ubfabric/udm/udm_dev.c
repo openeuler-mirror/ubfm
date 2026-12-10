@@ -144,7 +144,9 @@ static int _udm_add_dev(struct udm_dev_para *para, u32 *udevid)
 		udm_destroy_dev_inst(dev_inst);
 		return ret;
 	}
+	write_lock_bh(&g_udm_dev_rwlock);
 	g_dev_insts[*udevid] = dev_inst;
+	write_unlock_bh(&g_udm_dev_rwlock);
 	if (dev_inst->para.location == UDM_LOCAL) {
 		udm_info("Add local device. (udevid=%u)\n", dev_inst->udevid);
 		g_local_device_id = *udevid;

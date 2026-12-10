@@ -98,51 +98,78 @@ static void __iomem *msi_get_reg_vaddr(u32 devid, u32 die_id, u64 reg_offset)
 	return vaddr + reg_offset + die_id * 4;
 }
 
-static int read_irq_status_by_reg(u32 devid, u32 die_id, u32 *status)
+static u32 msi_int_reg_to_u32(const msi_int_reg *reg)
+{
+	u32 val = 0;
+
+	val = (u32)reg->ctrlq_int & FPGA_CTRLQ_INT_MASK;
+	val |= (reg->msgq_int & FPGA_MSGQ_INT_MASK) << FPGA_MSGQ_INT_SHIFT;
+	val |= (reg->abnormal_int & FPGA_ABNORMAL_INT_MASK) << FPGA_ABNORMAL_INT_SHIFT;
+	val |= (reg->ras_int & FPGA_RAS_INT_MASK) << FPGA_RAS_INT_SHIFT;
+	return val;
+}
+
+static void u32_to_msi_int_reg(u32 val, msi_int_reg *reg)
+{
+	reg->msgq_int = (val >> FPGA_MSGQ_INT_SHIFT) & FPGA_MSGQ_INT_MASK;
+	reg->abnormal_int = (val >> FPGA_ABNORMAL_INT_SHIFT) & FPGA_ABNORMAL_INT_MASK;
+	reg->ras_int = (val >> FPGA_RAS_INT_SHIFT) & FPGA_RAS_INT_MASK;
+	reg->ctrlq_int = (u64)val & FPGA_CTRLQ_INT_MASK;
+}
+
+static int read_irq_status_by_reg(u32 devid, u32 die_id, msi_int_reg *status)
 {
 	void __iomem *vaddr = msi_get_reg_vaddr(devid, die_id, FPGA_INT_MSI_STATUS_BASE);
+	u32 reg_val = 0;
 
 	if (unlikely(vaddr == NULL)) {
 		return -EIO;
 	}
 
-	*status = readl(vaddr);
+	reg_val = readl(vaddr);
+	u32_to_msi_int_reg(reg_val, status);
 	return 0;
 }
 
-static int write_irq_status_by_reg(u32 devid, u32 die_id, u32 status)
+static int write_irq_status_by_reg(u32 devid, u32 die_id, msi_int_reg status)
 {
 	void __iomem *vaddr = msi_get_reg_vaddr(devid, die_id, FPGA_INT_MSI_STATUS_BASE);
+	u32 reg_val = 0;
 
 	if (unlikely(vaddr == NULL)) {
 		return -EIO;
 	}
 
-	writel(status, vaddr);
+	reg_val = msi_int_reg_to_u32(&status);
+	writel(reg_val, vaddr);
 	return 0;
 }
 
-static int read_irq_mask_by_reg(u32 devid, u32 die_id, u32 *mask)
+static int read_irq_mask_by_reg(u32 devid, u32 die_id, msi_int_reg *mask)
 {
 	void __iomem *vaddr = msi_get_reg_vaddr(devid, die_id, FPGA_INT_MSI_MASK_BASE);
+	u32 reg_val = 0;
 
 	if (unlikely(vaddr == NULL)) {
 		return -EIO;
 	}
 
-	*mask = readl(vaddr);
+	reg_val = readl(vaddr);
+	u32_to_msi_int_reg(reg_val, mask);
 	return 0;
 }
 
-static int write_irq_mask_by_reg(u32 devid, u32 die_id, u32 mask)
+static int write_irq_mask_by_reg(u32 devid, u32 die_id, msi_int_reg mask)
 {
 	void __iomem *vaddr = msi_get_reg_vaddr(devid, die_id, FPGA_INT_MSI_MASK_BASE);
+	u32 reg_val = 0;
 
 	if (unlikely(vaddr == NULL)) {
 		return -EIO;
 	}
 
-	writel(mask, vaddr);
+	reg_val = msi_int_reg_to_u32(&mask);
+	writel(reg_val, vaddr);
 	return 0;
 }
 

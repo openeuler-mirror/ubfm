@@ -20,6 +20,17 @@
 
 #define DRV_INST_ID_SELF 0xFFFFFFFF
 
+#define FPGA_CTRLQ_INT_SHIFT		32
+#define FPGA_CTRLQ_INT_MASK			0x1FFFF
+#define FPGA_CTRLQ_INT_LOW_MASK		0xFFFFFFFF
+#define FPGA_CTRLQ_INT_HIGH_MASK	0x1FFF
+#define FPGA_MSGQ_INT_SHIFT			17
+#define FPGA_MSGQ_INT_MASK			0x1
+#define FPGA_ABNORMAL_INT_SHIFT		18
+#define FPGA_ABNORMAL_INT_MASK		0x1
+#define FPGA_RAS_INT_SHIFT			19
+#define FPGA_RAS_INT_MASK			0x1
+
 #define UCMI_MAP_BAR_NUM_MAX 3
 typedef struct {
 	unsigned int chip_type;  /* Type 0x2:unions_iodie 0x3:Ascend_v1_iodie 0x4:1P kunpeng950_iodie 0x5:2P kunpeng950_iodie */
@@ -45,9 +56,9 @@ typedef unsigned int (*drv_interrupt_callback_fn)(unsigned int index_id, unsigne
 typedef struct {
 	union {
 		struct {
-			unsigned int ras_int : 1;
-			unsigned int abnormal_int : 1;
 			unsigned int msgq_int : 1;
+			unsigned int abnormal_int : 1;
+			unsigned int ras_int : 1;
 			unsigned int rsv : 29;
 		} int_bit;
 		unsigned int data;
@@ -56,6 +67,15 @@ typedef struct {
 	unsigned int ctrlq_int_high32;
 	unsigned int rsv[8];
 } fpga_int_reg;
+
+typedef struct {
+	u32 msgq_int : 1;
+	u32 abnormal_int : 1;
+	u32 ras_int : 1;
+	u32 rsv : 29;
+	u64 ctrlq_int;
+	u32 rsv1[8];
+} msi_int_reg;
 
 typedef struct {
 	unsigned int ind_fifo_ovwl_flag;
@@ -72,10 +92,10 @@ enum fpga_ops_type {
 struct fpga_ops {
 	int (*read_back_val)(u32 devid, u32 *val);
 	int (*cfg_win_4m)(u32 devid, u32 win_4m_id, u32 value);
-	int (*read_irq_status)(u32 devid, u32 die_id, u32 *status);
-	int (*write_irq_status)(u32 devid, u32 die_id, u32 status);
-	int (*read_irq_mask)(u32 devid, u32 die_id, u32 *mask);
-	int (*write_irq_mask)(u32 devid, u32 die_id, u32 mask);
+	int (*read_irq_status)(u32 devid, u32 die_id, msi_int_reg *status);
+	int (*write_irq_status)(u32 devid, u32 die_id, msi_int_reg status);
+	int (*read_irq_mask)(u32 devid, u32 die_id, msi_int_reg *mask);
+	int (*write_irq_mask)(u32 devid, u32 die_id, msi_int_reg mask);
 };
 
 int starry_api_init(void);

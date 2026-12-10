@@ -204,7 +204,6 @@ int msgq_rq_update(struct msgq_rq *rq, struct msgq_cqe *cqe)
 	if (cqe->rq_pi != rq->que.head) {
 		mctrlq_err("Invalid pid. (devid=%u; die_id=%u; rq_pid=%d; head=%u; tail=%u; depth=%u)\n",
 			rq->devid, rq->die_id, cqe->rq_pi, rq->que.head, rq->que.tail, rq->que.depth);
-		return -EINVAL;
 	}
 
 	return _msgq_rq_update(rq, cqe, num);

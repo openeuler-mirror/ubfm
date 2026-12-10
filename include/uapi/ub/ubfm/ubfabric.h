@@ -239,7 +239,7 @@ extern "C" {
 #define MAMI_IS_LOCAL_ASCEND "is_local_ascend"
 
 /* ue elr*/
-#define MAMI_NL_RX_BYPASS_REG "nl%u_rx_bypass_reg"
+#define MAMI_NL_RX_BYPASS_REG "die%u_nl%u_rx_bypass_reg"
 
 /* linkcom EC status */
 #define MAMI_LINKCOM_EC_STATUS "linkcom_ec_status"
@@ -262,6 +262,8 @@ enum ued_event_id {
 	UED_EVENT_UB_MEM_MSGQ_MSG,
 	UED_EVENT_DEVM_CTRL_MSG,
 	UED_EVENT_DEVREG_EVENT = 15, /* MAMI_EVENT_DEVREG_EVENT, */
+	UED_EVENT_DFX_EVENT = 16,    /* MAMI_EVENT_DFX_EVENT */
+	UED_EVENT_UBNL_MSGQ_MSG,
 	UED_EVENT_MAX_NUM
 };
 

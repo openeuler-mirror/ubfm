@@ -430,6 +430,10 @@ STATIC acpi_status usi_acpi_process_ubc(acpi_handle handle, u32 lvl, void *conte
 	}
 
 fail:
+	if (dev != NULL) {
+		put_device(dev);
+		dev = NULL;
+	}
 	acpi_put_acpi_dev(adev);
 	return status;
 }

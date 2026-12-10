@@ -30,6 +30,7 @@
 #define VSOCK_PORT 12345
 
 static struct socket *g_vsock_client;
+static DEFINE_MUTEX(g_vsock_client_lock);
 static struct task_struct *g_vsock_server_thread;
 static vsock_cmd_handler g_vsock_cmd_handler[VSOCK_CMD_MAX] = {0};
 static vsock_disconnect_handler g_vsock_disconnect_handler;
@@ -71,7 +72,12 @@ STATIC int server_handle_request(struct socket *client)
 		return ret;
 	}
 
-	if (req.cmd >= VSOCK_CMD_MAX || g_vsock_cmd_handler[req.cmd] == NULL) {
+	if (req.cmd >= VSOCK_CMD_MAX) {
+		vsock_err("vsock server invalid params. (cmd=%d; cmd_max=%d)\n", req.cmd, VSOCK_CMD_MAX);
+		return -EINVAL;
+	}
+
+	if (g_vsock_cmd_handler[req.cmd] == NULL) {
 		vsock_err("vsock server invalid params. (cmd=%d; handle_is_null=%d)\n", req.cmd,
 			(g_vsock_cmd_handler[req.cmd] == NULL));
 		return -EINVAL;
@@ -183,13 +189,17 @@ void vsock_server_uninit(void)
 int vsock_client_init(void)
 {
 	int ret;
+	struct socket *sock = NULL;
 	struct sockaddr_vm sa = {0};
 
-	if (g_vsock_client) {
+	mutex_lock(&g_vsock_client_lock);
+	if (g_vsock_client != NULL) {
+		mutex_unlock(&g_vsock_client_lock);
 		return 0;
 	}
+	mutex_unlock(&g_vsock_client_lock);
 
-	ret = sock_create_kern(&init_net, AF_VSOCK, SOCK_STREAM, 0, &g_vsock_client);
+	ret = sock_create_kern(&init_net, AF_VSOCK, SOCK_STREAM, 0, &sock);
 	if (ret < 0) {
 		vsock_err("vsock create client failed. (ret=%d)\n", ret);
 		return ret;
@@ -198,24 +208,43 @@ int vsock_client_init(void)
 	sa.svm_family = AF_VSOCK;
 	sa.svm_port   = VSOCK_PORT;
 	sa.svm_cid	= VMADDR_CID_HOST;
-	ret = kernel_connect(g_vsock_client, (struct sockaddr *)&sa, sizeof(sa), 0);
+	ret = kernel_connect(sock, (struct sockaddr *)&sa, sizeof(sa), 0);
 	if (ret < 0) {
 		vsock_err("vsock client connect failed. (ret=%d)\n", ret);
-		sock_release(g_vsock_client);
-		g_vsock_client = NULL;
+		sock_release(sock);
 		return ret;
 	}
+
+	mutex_lock(&g_vsock_client_lock);
+	if (g_vsock_client != NULL) { /* another init won the race */
+		mutex_unlock(&g_vsock_client_lock);
+		sock_release(sock);
+		return 0;
+	}
+	g_vsock_client = sock;
+	mutex_unlock(&g_vsock_client_lock);
 
 	return 0;
 }
 
+void vsock_client_shutdown(void)
+{
+	mutex_lock(&g_vsock_client_lock);
+	if (g_vsock_client != NULL) {
+		(void)kernel_sock_shutdown(g_vsock_client, SHUT_RDWR);
+	}
+	mutex_unlock(&g_vsock_client_lock);
+}
+
 void vsock_client_exit(void)
 {
-	if (g_vsock_client) {
-		kernel_sock_shutdown(g_vsock_client, SHUT_RDWR);
+	mutex_lock(&g_vsock_client_lock);
+	if (g_vsock_client != NULL) {
+		(void)kernel_sock_shutdown(g_vsock_client, SHUT_RDWR);
 		sock_release(g_vsock_client);
 		g_vsock_client = NULL;
 	}
+	mutex_unlock(&g_vsock_client_lock);
 }
 
 int vsock_client_check_msg(struct vsock_msg_pkt *send_msg, struct vsock_msg_pkt *recv_msg)

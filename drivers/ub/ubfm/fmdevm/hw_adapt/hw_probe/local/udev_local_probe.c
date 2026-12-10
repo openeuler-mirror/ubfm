@@ -203,8 +203,10 @@ static int get_ubfabric_addr_by_vsock(u64 *ubfabric_addr)
 	*ubfabric_addr = recv_msg.u.get_ubfabric_addr_rsp.ubfabric_addr;
 	hw_info("Succeed to get ubfabric_addr from vsock.\n");
 	vsock_client_exit();
-#endif
 	return 0;
+#else
+	return -E_OPNOTSUPP_ON_DEV;
+#endif
 }
 
 static int udev_local_get_hw_info(struct udev_hw_identify *hw)

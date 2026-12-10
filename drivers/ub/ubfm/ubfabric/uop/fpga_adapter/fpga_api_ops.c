@@ -18,15 +18,6 @@
 #include "uop_log.h"
 #include "fpga_adapter_kern.h"
 
-#define FPGA_CTRLQ_INT_SHIFT		0
-#define FPGA_CTRLQ_INT_MASK			0x1FFFF
-#define FPGA_MSGQ_INT_SHIFT			17
-#define FPGA_MSGQ_INT_MASK			0x1
-#define FPGA_ABNORMAL_INT_SHIFT		18
-#define FPGA_ABNORMAL_INT_MASK		0x1
-#define FPGA_RAS_INT_SHIFT			19
-#define FPGA_RAS_INT_MASK			0x1
-
 static int read_back_val_by_api(u32 devid, u32 *val)
 {
 	u32 socket_id = uop_fpga_get_socket_id(devid);
@@ -59,26 +50,24 @@ static int cfg_win_4m_by_api(u32 devid, u32 win_4m_id, u32 value)
 	return 0;
 }
 
-static u32 fpga_int_reg_to_u32(const fpga_int_reg *reg)
+static void fpga_int_reg_to_msi_int_reg(msi_int_reg *msi_reg, const fpga_int_reg *fpga_reg)
 {
-	u32 val = 0;
-
-	val = reg->ctrlq_int_low32 & FPGA_CTRLQ_INT_MASK;
-	val |= (reg->int_unions.int_bit.msgq_int & FPGA_MSGQ_INT_MASK) << FPGA_MSGQ_INT_SHIFT;
-	val |= (reg->int_unions.int_bit.abnormal_int & FPGA_ABNORMAL_INT_MASK) << FPGA_ABNORMAL_INT_SHIFT;
-	val |= (reg->int_unions.int_bit.ras_int & FPGA_RAS_INT_MASK) << FPGA_RAS_INT_SHIFT;
-	return val;
+	msi_reg->msgq_int = fpga_reg->int_unions.int_bit.msgq_int;
+	msi_reg->abnormal_int = fpga_reg->int_unions.int_bit.abnormal_int;
+	msi_reg->ras_int = fpga_reg->int_unions.int_bit.ras_int;
+	msi_reg->ctrlq_int = (((u64)fpga_reg->ctrlq_int_high32 & FPGA_CTRLQ_INT_HIGH_MASK) << FPGA_CTRLQ_INT_SHIFT) | fpga_reg->ctrlq_int_low32;
 }
 
-static void u32_to_fpga_int_reg(u32 val, fpga_int_reg *reg)
+static void msi_int_reg_to_fpga_int_reg(msi_int_reg msi_reg, fpga_int_reg *fpga_reg)
 {
-	reg->ctrlq_int_low32 = val & FPGA_CTRLQ_INT_MASK;
-	reg->int_unions.int_bit.msgq_int = (val >> FPGA_MSGQ_INT_SHIFT) & FPGA_MSGQ_INT_MASK;
-	reg->int_unions.int_bit.abnormal_int = (val >> FPGA_ABNORMAL_INT_SHIFT) & FPGA_ABNORMAL_INT_MASK;
-	reg->int_unions.int_bit.ras_int = (val >> FPGA_RAS_INT_SHIFT) & FPGA_RAS_INT_MASK;
+	fpga_reg->ctrlq_int_low32 = (unsigned int)(msi_reg.ctrlq_int & FPGA_CTRLQ_INT_LOW_MASK);
+	fpga_reg->ctrlq_int_high32 = (unsigned int)((msi_reg.ctrlq_int >> FPGA_CTRLQ_INT_SHIFT) & FPGA_CTRLQ_INT_HIGH_MASK);
+	fpga_reg->int_unions.int_bit.msgq_int = msi_reg.msgq_int;
+	fpga_reg->int_unions.int_bit.abnormal_int = msi_reg.abnormal_int;
+	fpga_reg->int_unions.int_bit.ras_int = msi_reg.ras_int;
 }
 
-static int read_irq_status_by_api(u32 devid, u32 die_id, u32 *status)
+static int read_irq_status_by_api(u32 devid, u32 die_id, msi_int_reg *status)
 {
 	u32 socket_id = uop_fpga_get_socket_id(devid);
 	fpga_int_reg reg = {0};
@@ -90,17 +79,17 @@ static int read_irq_status_by_api(u32 devid, u32 die_id, u32 *status)
 		return -EIO;
 	}
 
-	*status = fpga_int_reg_to_u32(&reg);
+	fpga_int_reg_to_msi_int_reg(status, &reg);
 	return 0;
 }
 
-static int write_irq_status_by_api(u32 devid, u32 die_id, u32 status)
+static int write_irq_status_by_api(u32 devid, u32 die_id, msi_int_reg status)
 {
 	u32 socket_id = uop_fpga_get_socket_id(devid);
 	fpga_int_reg reg = {0};
 	u32 ret = 0;
 
-	u32_to_fpga_int_reg(status, &reg);
+	msi_int_reg_to_fpga_int_reg(status, &reg);
 	ret = starry_drv_fpga_ucmi_int_status_write(DRV_INST_ID_SELF, socket_id, die_id, reg);
 	if (ret != 0) {
 		uop_err("Write int status failed. (devid=%u, die_id=%u)\n", devid, die_id);
@@ -109,7 +98,7 @@ static int write_irq_status_by_api(u32 devid, u32 die_id, u32 status)
 	return 0;
 }
 
-static int read_irq_mask_by_api(u32 devid, u32 die_id, u32 *mask)
+static int read_irq_mask_by_api(u32 devid, u32 die_id, msi_int_reg *mask)
 {
 	u32 socket_id = uop_fpga_get_socket_id(devid);
 	fpga_int_reg reg = {0};
@@ -121,17 +110,17 @@ static int read_irq_mask_by_api(u32 devid, u32 die_id, u32 *mask)
 		return -EIO;
 	}
 
-	*mask = fpga_int_reg_to_u32(&reg);
+	fpga_int_reg_to_msi_int_reg(mask, &reg);
 	return 0;
 }
 
-static int write_irq_mask_by_api(u32 devid, u32 die_id, u32 mask)
+static int write_irq_mask_by_api(u32 devid, u32 die_id, msi_int_reg mask)
 {
 	u32 socket_id = uop_fpga_get_socket_id(devid);
 	fpga_int_reg reg = {0};
 	u32 ret = 0;
 
-	u32_to_fpga_int_reg(mask, &reg);
+	msi_int_reg_to_fpga_int_reg(mask, &reg);
 	ret = starry_drv_fpga_ucmi_int_mask_write(DRV_INST_ID_SELF, socket_id, die_id, reg);
 	if (ret != 0) {
 		uop_err("Write int mask failed. (devid=%u, die_id=%u)\n", devid, die_id);

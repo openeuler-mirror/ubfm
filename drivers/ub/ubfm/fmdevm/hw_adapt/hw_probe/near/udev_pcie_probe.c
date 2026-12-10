@@ -464,14 +464,16 @@ static u64 get_fpga_msi_int_addr(u64 fpga_reg_base, u32 msi_start)
 STATIC int udev_get_starry_config(void)
 {
 	int ret = 0;
-	u32 i = 0, slot_id;
-	u64 bar_size;
+	u64 bar_size = 0;
+	u32 chip_num = 0;
+	u32 i = 0, slot_id = 0;
 	struct udev_pcie *chip = NULL;
+	struct udev_pcie *udev_chip = NULL;
 
-	ret = (int)starry_drv_board_get_ucmi_chip_num(DRV_INST_ID_SELF, &g_pcie_chips.chip_num);
-	hw_info("starry get chip num. (ret:%d, chip_num:%u)\n", ret, g_pcie_chips.chip_num);
-	if (ret != 0 || (g_pcie_chips.chip_num == 0) || (g_pcie_chips.chip_num > 0x2 * DEV_MAX_NUM)) { /* socket_id validation */
-		hw_err("starry get chip num failed. (ret:%d, chip_num:%u)\n", ret, g_pcie_chips.chip_num);
+	ret = (int)starry_drv_board_get_ucmi_chip_num(DRV_INST_ID_SELF, &chip_num);
+	hw_info("starry get chip num. (ret:%d, chip_num:%u)\n", ret, chip_num);
+	if (ret != 0 || (chip_num == 0) || (chip_num > 0x2 * DEV_MAX_NUM)) { /* socket_id validation */
+		hw_err("starry get chip num failed. (ret:%d, chip_num:%u)\n", ret, chip_num);
 		return -EINVAL;
 	}
 
@@ -481,14 +483,13 @@ STATIC int udev_get_starry_config(void)
 		slot_id = 1;
 	}
 
-	g_pcie_chips.udev_chip = kcalloc(g_pcie_chips.chip_num, sizeof(struct udev_pcie), GFP_KERNEL | __GFP_ACCOUNT);
-	if (g_pcie_chips.udev_chip == NULL) {
-		g_pcie_chips.chip_num = 0;
+	udev_chip = kcalloc(chip_num, sizeof(struct udev_pcie), GFP_KERNEL | __GFP_ACCOUNT);
+	if (udev_chip == NULL) {
 		return -ENOMEM;
 	}
 
-	for (i = 0; i < g_pcie_chips.chip_num; i++) {
-		chip = &g_pcie_chips.udev_chip[i];
+	for (i = 0; i < chip_num; i++) {
+		chip = &udev_chip[i];
 		chip->slot_id = slot_id;
 		chip->socket_id = i;
 
@@ -547,6 +548,14 @@ STATIC int udev_get_starry_config(void)
 
 		chip->chip_valid = true;
 	}
+
+	mutex_lock(&g_pcie_mutex);
+	if (g_pcie_chips.udev_chip != NULL) {
+		kfree(g_pcie_chips.udev_chip);
+	}
+	g_pcie_chips.udev_chip = udev_chip;
+	g_pcie_chips.chip_num = chip_num;
+	mutex_unlock(&g_pcie_mutex);
 	return 0;
 }
 
@@ -569,6 +578,7 @@ int udev_pcie_uninit(void)
 		kfree(g_pcie_chips.udev_chip);
 		g_pcie_chips.udev_chip = NULL;
 	}
+	g_pcie_chips.chip_num = 0;
 	mutex_unlock(&g_pcie_mutex);
 	i3c_symbol_uninit();
 	uop_fpga_info_uninit_all_kern();

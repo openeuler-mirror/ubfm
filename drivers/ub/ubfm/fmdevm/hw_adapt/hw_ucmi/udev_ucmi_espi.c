@@ -503,7 +503,7 @@ static void ucmi_espi_remove_all_dynamic_win_fn(u32 devid)
 		}
 
 		list_del(&pos->entry);
-		hw_info("Debug: remove win(devid=%u; name=%s)\n", devid, pos->name);
+		hw_info("Remove win. (devid=%u; name=%s)\n", devid, pos->name);
 		ucmi_espi_remove_addr_info(pos);
 		vfree(pos);
 	}
@@ -574,15 +574,23 @@ STATIC ssize_t espi_info_show(struct device *dev, struct device_attribute *attr,
 					win_node->win.chip_addr, win_node->axi->axi_id, win_node->axi->base_addr,
 					win_node->axi->count, win_node->win.ucmi_off);
 		if (ret > 0) {
+			if (ret >= (int)(PAGE_SIZE - count)) {
+				count = (ssize_t)(PAGE_SIZE - 1);
+				break;
+			}
 			count += (ssize_t)ret;
 		}
 	}
 	mutex_unlock(&cfg->mtx);
 
-	if (last_item_idx != 0) {
+	if (last_item_idx != 0 && PAGE_SIZE > count) {
 		ret = UBFM_SPRINTF(buf + count, PAGE_SIZE - count, "more ...\n");
 		if (ret > 0) {
-			count += (ssize_t)ret;
+			if (ret >= (int)(PAGE_SIZE - count)) {
+				count = (ssize_t)(PAGE_SIZE - 1);
+			} else {
+				count += (ssize_t)ret;
+			}
 		}
 	}
 

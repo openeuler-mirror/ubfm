@@ -70,6 +70,7 @@ typedef void (*vsock_disconnect_handler)(void);
 int vsock_register_disconnect_handler(vsock_disconnect_handler handler);
 
 int vsock_client_init(void);
+void vsock_client_shutdown(void);
 void vsock_client_exit(void);
 int vsock_client_send_recv(struct vsock_msg_pkt *send_msg, struct vsock_msg_pkt *recv_msg);
 

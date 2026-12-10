@@ -382,7 +382,9 @@ static int ued_submit_event_to_subscriber(struct ued_dev_ctx *d_ctx,
 		return -EINVAL;
 	}
 
+	mutex_lock(&ctx->mutex);
 	ret = ued_submit_event_to_grp((struct ued_task_ctx *)task_ctx_priv(ctx), subscriber->gid, event);
+	mutex_unlock(&ctx->mutex);
 
 	task_ctx_put(ctx);
 
@@ -1084,7 +1086,9 @@ static int ued_dev_del_task(struct ued_dev_ctx *d_ctx, int pid)
 		return 0;
 	}
 
+	mutex_lock(&ctx->mutex);
 	ued_task_ctx_uninit((struct ued_task_ctx *)task_ctx_priv(ctx));
+	mutex_unlock(&ctx->mutex);
 
 	ued_task_ctx_put(ctx); /* ued_task_ctx_get */
 	task_ctx_destroy(ctx); /* task_ctx_create */
@@ -1112,7 +1116,9 @@ int ued_core_del_task(u32 devid, int pid)
 static void ued_task_ctx_recycle(struct task_ctx *ctx, void *priv)
 {
 	ued_warn("Recycle task. (name=%s; pid=%d)\n", ctx->name, ctx->tgid);
+	mutex_lock(&ctx->mutex);
 	ued_task_ctx_uninit((struct ued_task_ctx *)task_ctx_priv(ctx));
+	mutex_unlock(&ctx->mutex);
 	task_ctx_destroy(ctx); /* task_ctx_create */
 }
 
