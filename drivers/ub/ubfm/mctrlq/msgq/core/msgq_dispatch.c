@@ -71,7 +71,7 @@ STATIC int msgq_vdm_to_event_id(struct msgq_event *event, struct ued_published_e
 
 	if (sub_msg_code == VDM_SUB_MSG_CODE_VENDER) {
 		if (event->len < sizeof(struct msg_pkt_header_kernel) + sizeof(struct vdm_pkt_header)) {
-			mctrlq_err("VDM vender msg too short. (len=%u)\n", event->len);
+			mctrlq_err("VDM vendor msg too short. (len=%u)\n", event->len);
 			return -EINVAL;
 		}
 		return msgq_vdm_opcode_to_event_id(pkt, ued_event);

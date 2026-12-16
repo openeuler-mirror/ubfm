@@ -271,6 +271,10 @@ static int cdma_rw_request_proc(struct uops_cdma_dev *cdma_dev, u64 addr, void *
 		return -ENODEV;
 	}
 	mutex_lock(&cdma_dev->lock);
+	if (cdma_dev->status != UOP_CDMA_VALID) {
+		mutex_unlock(&cdma_dev->lock);
+		return -ENODEV;
+	}
 	ret = cdma_rw_request(cdma_dev, addr, data, len, type);
 	mutex_unlock(&cdma_dev->lock);
 	return ret;
@@ -325,7 +329,7 @@ static void cdma_free_seg_buf(struct uops_cdma_dev *cdma_dev)
 	}
 }
 
-static void cdma_dev_free(struct uops_cdma_dev *cdma_dev)
+static void cdma_free_resource(struct uops_cdma_dev *cdma_dev)
 {
 	if (cdma_dev == NULL) {
 		return;
@@ -339,8 +343,25 @@ static void cdma_dev_free(struct uops_cdma_dev *cdma_dev)
 	if (cdma_dev->dev_list != NULL) {
 		dma_free_device_list_symbol(cdma_dev->dev_list, cdma_dev->cdev_num);
 		cdma_dev->dev_list = NULL;
+		cdma_dev->cdev = NULL; /* cdev points to dev_list[0] */
 	}
+}
+
+static void cdma_dev_free(struct uops_cdma_dev *cdma_dev)
+{
+	if (cdma_dev == NULL) {
+		return;
+	}
+	cdma_free_resource(cdma_dev);
 	kfree(cdma_dev);
+}
+
+static struct uops_cdma_dev *cdma_dev_get(u32 devid)
+{
+	if (unlikely(devid >= DEV_MAX_NUM)) {
+		return NULL;
+	}
+	return g_cdma_dev[devid];
 }
 
 struct dma_device *uops_get_cdma_dev(struct uops_cdma_dev *cdma_dev, u32 seid)
@@ -372,6 +393,10 @@ static struct uops_cdma_dev *cdma_init(u32 devid, u32 dcna, u32 deid, u32 seid)
 	struct udev_hw_identify hw = {0};
 	int ret = 0;
 
+	if (devid >= DEV_MAX_NUM) {
+		uop_err("Invalid devid. (devid=%u)\n", devid);
+		return NULL;
+	}
 	uop_info("Cdma dev init start. (devid=%u)\n", devid);
 	ret = ures_dev_get_attr(devid, MAMI_UDEV_HW_IDEN_INFO, &hw, sizeof(struct udev_hw_identify));
 	if (ret != 0) {
@@ -383,7 +408,6 @@ static struct uops_cdma_dev *cdma_init(u32 devid, u32 dcna, u32 deid, u32 seid)
 	if (cdma_dev == NULL) {
 		return NULL;
 	}
-
 	cdma_dev->devid = devid;
 	cdma_dev->dcna = dcna;
 	cdma_dev->deid = deid;
@@ -417,7 +441,6 @@ static struct uops_cdma_dev *cdma_init(u32 devid, u32 dcna, u32 deid, u32 seid)
 		cdma_dev_free(cdma_dev);
 		return NULL;
 	}
-
 	mutex_init(&cdma_dev->lock);
 	cdma_dev->status = UOP_CDMA_VALID;
 	g_cdma_dev[devid] = cdma_dev;
@@ -428,19 +451,110 @@ static struct uops_cdma_dev *cdma_init(u32 devid, u32 dcna, u32 deid, u32 seid)
 
 static void cdma_uninit(u32 devid)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
+	mutex_lock(&g_ctrl_lock);
+	cdma_dev = cdma_dev_get(devid);
 	if (cdma_dev == NULL) {
-		uop_err("Cdma dev is NULL\n");
+		mutex_unlock(&g_ctrl_lock);
+		uop_err("Cdma dev is NULL. (devid=%u)\n", devid);
 		return;
 	}
+	g_cdma_dev[devid] = NULL;
+
+	mutex_lock(&cdma_dev->lock);
 	cdma_dev->status = UOP_CDMA_INVALID;
-	udelay(1000);	 /* sleep 1000 us waitfor cdma poll done */
-	devid = cdma_dev->devid;
+	mutex_unlock(&cdma_dev->lock);
 	mutex_destroy(&cdma_dev->lock);
 	cdma_dev_free(cdma_dev);
-	g_cdma_dev[devid] = NULL;
+	mutex_unlock(&g_ctrl_lock);
 	uop_info("Cdma dev uninit success. (devid=%u)\n", devid);
+}
+
+static struct uops_cdma_dev *cdma_probe_init(u32 devid, u32 dcna, u32 deid, u32 seid)
+{
+	struct uops_cdma_dev *cdma_dev = NULL;
+	struct udev_hw_identify hw = {0};
+	int ret;
+
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		uop_err("Cdma dev is NULL. (devid=%u)\n", devid);
+		return NULL;
+	}
+	uop_info("Cdma dev probe init start. (devid=%u)\n", devid);
+
+	/* duplicate add without stop/remove */
+	if (cdma_dev->status == UOP_CDMA_VALID) {
+		return cdma_dev;
+	}
+	/* add arrives after stop but before remove */
+	if (cdma_dev->status == UOP_CDMA_PRE_RESET) {
+		cdma_free_resource(cdma_dev);
+		return NULL;
+	}
+
+	ret = ures_dev_get_attr(devid, MAMI_UDEV_HW_IDEN_INFO, &hw, sizeof(struct udev_hw_identify));
+	if (ret != 0) {
+		uop_err("Get hw identity fail. (ret=%d; devid=%u)\n", ret, devid);
+		return NULL;
+	}
+	cdma_dev->devid = devid;
+	cdma_dev->dcna = dcna;
+	cdma_dev->deid = deid;
+	cdma_dev->cdev = uops_get_cdma_dev(cdma_dev, seid);
+	cdma_dev->cfg.trans_mode = (hw.chip_type == MAMI_KERN_TYPE_1825 ? CDMA_JETTY_ROL : CDMA_JETTY_ROI);
+	if (cdma_dev->cdev == NULL) {
+		uop_err("Failed to get cdma dev. (devid=%u; seid=%u)\n", devid, seid);
+		cdma_free_resource(cdma_dev);
+		return NULL;
+	}
+	cdma_dev->seid = cdma_dev->cdev->attr.eid.dw0;
+	cdma_dev->ctx = dma_create_context_symbol(cdma_dev->cdev);
+	if (cdma_dev->ctx < 0) {
+		uop_err("Alloc context failed. (devid=%u;ctx=%d)\n", devid, cdma_dev->ctx);
+		cdma_free_resource(cdma_dev);
+		return NULL;
+	}
+
+	ret = cdma_alloc_dma_queue(devid, cdma_dev);
+	if (ret != 0) {
+		uop_err("Alloc queue failed. (devid=%u)\n", devid);
+		cdma_free_resource(cdma_dev);
+		return NULL;
+	}
+
+	ret = cdma_alloc_seg_buf(devid, cdma_dev);
+	if (ret != 0) {
+		uop_err("Alloc local buf failed. (devid=%u)\n", devid);
+		cdma_free_resource(cdma_dev);
+		return NULL;
+	}
+
+	mutex_lock(&cdma_dev->lock);
+	cdma_dev->status = UOP_CDMA_VALID;
+	mutex_unlock(&cdma_dev->lock);
+
+	uop_info("Cdma dev probe init success. (devid=%u;cna=%u;eid=%u)\n", devid, dcna, deid);
+	return cdma_dev;
+}
+
+static void cdma_remove_uninit(u32 devid)
+{
+	struct uops_cdma_dev *cdma_dev = NULL;
+
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		uop_err("Cdma dev is NULL. (devid=%u)\n", devid);
+		return;
+	}
+
+	mutex_lock(&cdma_dev->lock);
+	cdma_dev->status = UOP_CDMA_INVALID;
+	mutex_unlock(&cdma_dev->lock);
+
+	cdma_free_resource(cdma_dev);
+	uop_info("Cdma dev remove uninit success. (devid=%u)\n", devid);
 }
 
 static inline void cdma_submit_event_to_user(u32 devid, u32 sub_event)
@@ -460,8 +574,9 @@ static inline void cdma_submit_event_to_user(u32 devid, u32 sub_event)
 
 static void cdma_stop(u32 devid)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
+	cdma_dev = cdma_dev_get(devid);
 	if (cdma_dev == NULL) {
 		uop_err("Cdma dev is NULL\n");
 		return;
@@ -510,16 +625,19 @@ static void uops_cdma_uninit_dev(u32 devid)
 	}
 	cdma_del_dev_ctrl(devid);
 	cdma_uninit(devid);
-	g_cdma_dev[devid] = NULL;
 }
 
 static int cdma_mem_read(u32 devid, u64 addr, void *data, u32 len, void *user_ctx)
 {
-	int ret;
+	int ret = 0;
 	u32 i = 0;
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	for (i = 0; i < len / MAMI_CDMA_RW_ONCE; i++) {
 		ret = cdma_rw_request_proc(cdma_dev, (addr + i * MAMI_CDMA_RW_ONCE), (data + i * MAMI_CDMA_RW_ONCE),
 			MAMI_CDMA_RW_ONCE, CDMA_READ);
@@ -537,11 +655,15 @@ static int cdma_mem_read(u32 devid, u64 addr, void *data, u32 len, void *user_ct
 
 static int cdma_mem_write(u32 devid, u64 addr, void *data, u32 len, void *user_ctx)
 {
-	int ret;
+	int ret = 0;
 	u32 i = 0;
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	for (i = 0; i < len / MAMI_CDMA_RW_ONCE; i++) {
 		ret = cdma_rw_request_proc(cdma_dev, (addr + i * MAMI_CDMA_RW_ONCE), (data + i * MAMI_CDMA_RW_ONCE),
 			MAMI_CDMA_RW_ONCE, CDMA_WRITE);
@@ -559,33 +681,49 @@ static int cdma_mem_write(u32 devid, u64 addr, void *data, u32 len, void *user_c
 
 static int cdma_readl(u32 devid, u64 addr, u32 *val, void *user_ctx)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	return cdma_rw_request_proc(cdma_dev, addr, val, sizeof(u32), CDMA_READ);
 }
 
 static int cdma_writel(u32 devid, u64 addr, u32 val, void *user_ctx)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	return cdma_rw_request_proc(cdma_dev, addr, &val, sizeof(u32), CDMA_WRITE);
 }
 
 static int cdma_readq(u32 devid, u64 addr, u64 *val, void *user_ctx)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	return cdma_rw_request_proc(cdma_dev, addr, val, sizeof(u64), CDMA_READ);
 }
 
 static int cdma_writeq(u32 devid, u64 addr, u64 val, void *user_ctx)
 {
-	struct uops_cdma_dev *cdma_dev = g_cdma_dev[devid];
+	struct uops_cdma_dev *cdma_dev = NULL;
 
 	UNUSED(user_ctx);
+	cdma_dev = cdma_dev_get(devid);
+	if (cdma_dev == NULL) {
+		return -ENODEV;
+	}
 	return cdma_rw_request_proc(cdma_dev, addr, &val, sizeof(u64), CDMA_WRITE);
 }
 
@@ -608,7 +746,7 @@ static int cdma_dev_probe(u32 eid)
 	mutex_lock(&g_ctrl_lock);
 	list_for_each_entry_safe(dev, tmp, &g_dev_ctrl_list, list_node) {
 		if (dev->seid == eid) {
-			if (cdma_init(dev->devid, dev->dcna, dev->deid, dev->seid) == NULL) {
+			if (cdma_probe_init(dev->devid, dev->dcna, dev->deid, dev->seid) == NULL) {
 				uop_err("Cdma init dev failed. (devid=%u;seid=%u)\n", dev->devid, dev->seid);
 				list_del(&dev->list_node);
 				kfree(dev);
@@ -629,7 +767,7 @@ static void cdma_dev_remove(u32 eid)
 	mutex_lock(&g_ctrl_lock);
 	list_for_each_entry(dev, &g_dev_ctrl_list, list_node) {
 		if (dev->seid == eid) {
-			cdma_uninit(dev->devid);
+			cdma_remove_uninit(dev->devid);
 		}
 	}
 	mutex_unlock(&g_ctrl_lock);

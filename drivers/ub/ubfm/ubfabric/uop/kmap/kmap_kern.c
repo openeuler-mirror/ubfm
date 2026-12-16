@@ -94,7 +94,7 @@ static int _kmap_mem_add(struct kmap_dev *map_dev, struct ures_mem *mem, u32 die
 		return 0;
 	}
 
-	/* Asic name will be checked in ures_user_get_mem_base, ignore regurn value */
+	/* Asic name will be checked in ures_user_get_mem_base, ignore return value */
 	(void)ubfm_memcpy(asic_name, URES_NAME_LEN, mem->name, (size_t)(strstr(mem->name, "_local") - mem->name));
 	ret = ures_get_mem_base(&inst, asic_name, &asic_mem);
 	if (unlikely((ret != 0) || (asic_mem.size != mem->info.size))) {
@@ -200,7 +200,7 @@ static int _kmap_reg_add(struct kmap_dev *map_dev, struct ures_reg *reg, u32 die
 		return 0;
 	}
 
-	/* Asic name will be checked in ures_user_get_mem_base, ignore regurn value */
+	/* Asic name will be checked in ures_user_get_mem_base, ignore return value */
 	(void)ubfm_memcpy(asic_name, URES_NAME_LEN, reg->name, (size_t)(strstr(reg->name, "_local") - reg->name));
 	ret = ures_get_reg_base(&inst, asic_name, &asic_reg);
 	if (unlikely((ret != 0) || (asic_reg.size != reg->info.size))) {

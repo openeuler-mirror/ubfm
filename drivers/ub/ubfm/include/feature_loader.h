@@ -90,20 +90,20 @@ struct feature_selfdef_para {
 	void *priv;
 };
 
-typedef int (*_fearture_init_func)(void);
-typedef void (*_fearture_uninit_func)(void);
+typedef int (*_feature_init_func)(void);
+typedef void (*_feature_uninit_func)(void);
 
-typedef int (*_fearture_init_dev_func)(u32 udevid);
-typedef void (*_fearture_uninit_dev_func)(u32 udevid);
+typedef int (*_feature_init_dev_func)(u32 udevid);
+typedef void (*_feature_uninit_dev_func)(u32 udevid);
 
-typedef int (*_fearture_init_task_func)(int pid);
-typedef void (*_fearture_uninit_task_func)(int pid);
+typedef int (*_feature_init_task_func)(int pid);
+typedef void (*_feature_uninit_task_func)(int pid);
 
-typedef int (*_fearture_init_selfdef_scope_func)(void *priv);
-typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
+typedef int (*_feature_init_selfdef_scope_func)(void *priv);
+typedef void (*_feature_uninit_selfdef_scope_func)(void *priv);
 
 /* the function declared will be auto call in module insert
- * init_fn : should like "int _fearture_init_func(void)"
+ * init_fn : should like "int _feature_init_func(void)"
  */
 #define DECLARE_FEATURE_AUTO_INIT(init_fn, stage) \
 	int stage##_init_##init_fn(void) \
@@ -113,7 +113,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	EXPORT_SYMBOL_GPL(stage##_init_##init_fn)
 
 /* the function declared will be auto call in module remove
- * init_fn : should like "void _fearture_uninit_func(void)"
+ * init_fn : should like "void _feature_uninit_func(void)"
  */
 #define DECLARE_FEATURE_AUTO_UNINIT(uninit_fn, stage) \
 	void stage##_uninit_##uninit_fn(void) \
@@ -123,7 +123,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	EXPORT_SYMBOL_GPL(stage##_uninit_##uninit_fn)
 
 /* the function declared will be auto call when dev online
- * init_fn : should like "int _fearture_init_dev_func(u32 udevid)"
+ * init_fn : should like "int _feature_init_dev_func(u32 udevid)"
  */
 #define DECLARE_FEATURE_AUTO_INIT_DEV_NAME(init_fn, stage, ko_name) \
 	int stage##_dev_init_##init_fn##_##ko_name(u32 udevid) \
@@ -135,7 +135,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	DECLARE_FEATURE_AUTO_INIT_DEV_NAME(init_fn, stage, KO_NAME)
 
 /* the function declared will be auto call when dev offline
- * init_fn : should like "void _fearture_uninit_dev_func(u32 udevid)"
+ * init_fn : should like "void _feature_uninit_dev_func(u32 udevid)"
  */
 #define DECLARE_FEATURE_AUTO_UNINIT_DEV_NAME(uninit_fn, stage, ko_name) \
 	void stage##_dev_uninit_##uninit_fn##_##ko_name(u32 udevid) \
@@ -147,7 +147,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	DECLARE_FEATURE_AUTO_UNINIT_DEV_NAME(uninit_fn, stage, KO_NAME)
 
 /* the function declared will be auto call when task init
- * init_fn : should like "int _fearture_init_task_func(int pid)"
+ * init_fn : should like "int _feature_init_task_func(int pid)"
  */
 #define DECLARE_FEATURE_AUTO_INIT_TASK(init_fn, stage) \
 	int stage##_task_init_##init_fn(int pid) \
@@ -157,7 +157,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	EXPORT_SYMBOL_GPL(stage##_task_init_##init_fn)
 
 /* the function declared will be auto call when task uninit
- * init_fn : should like "void _fearture_uninit_task_func(int pid)"
+ * init_fn : should like "void _feature_uninit_task_func(int pid)"
  */
 #define DECLARE_FEATURE_AUTO_UNINIT_TASK(uninit_fn, stage) \
 	void stage##_task_uninit_##uninit_fn(int pid) \
@@ -167,7 +167,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	EXPORT_SYMBOL_GPL(stage##_task_uninit_##uninit_fn)
 
 /* the function declared will be auto call when module_feature_auto_init_selfdef called
- * init_fn : should like "int _fearture_init_selfdef_func(void *priv)"
+ * init_fn : should like "int _feature_init_selfdef_func(void *priv)"
  */
 #define DECLARE_FEATURE_AUTO_INIT_BY_SCOPE(scope, init_fn, stage) \
 	int stage##_##scope##_init_##init_fn(void *priv) \
@@ -177,7 +177,7 @@ typedef void (*_fearture_uninit_selfdef_scope_func)(void *priv);
 	EXPORT_SYMBOL_GPL(stage##_##scope##_init_##init_fn)
 
 /* the function declared will be auto call when module_feature_auto_uninit_selfdef called
- * init_fn : should like "void _fearture_uninit_selfdef_func(void *priv)"
+ * init_fn : should like "void _feature_uninit_selfdef_func(void *priv)"
  */
 #define DECLARE_FEATURE_AUTO_UNINIT_BY_SCOPE(scope, uninit_fn, stage) \
 	void stage##_##scope##_uninit_##uninit_fn(void *priv) \
@@ -218,17 +218,17 @@ static inline void *get_symbol_prefix_func(const struct kernel_symbol *sym, char
 static inline int module_feature_init_call(int feature_scope, void *fn, void *param)
 {
 	if (feature_scope == FEATURE_SCOPE_GLOBAL) {
-		return ((_fearture_init_func)fn)();
+		return ((_feature_init_func)fn)();
 	} else if (feature_scope == FEATURE_SCOPE_DEV) {
 		struct feature_dev_para *dev_para = (struct feature_dev_para *)param;
 
-		return ((_fearture_init_dev_func)fn)(dev_para->udevid);
+		return ((_feature_init_dev_func)fn)(dev_para->udevid);
 	} else if (feature_scope == FEATURE_SCOPE_TASK) {
 		struct feature_task_para *task_para = (struct feature_task_para *)param;
 
-		return ((_fearture_init_task_func)fn)(task_para->pid);
+		return ((_feature_init_task_func)fn)(task_para->pid);
 	} else if (feature_scope == FEATURE_SCOPE_SELFDEF) {
-		return ((_fearture_init_selfdef_scope_func)fn)(((struct feature_selfdef_para *)param)->priv);
+		return ((_feature_init_selfdef_scope_func)fn)(((struct feature_selfdef_para *)param)->priv);
 	}
 
 	return 0;
@@ -245,15 +245,15 @@ static inline int module_feature_try_to_init(int feature_scope, void *param,
 static inline void module_feature_uninit_call(int feature_scope, void *fn, void *param)
 {
 	if (feature_scope == FEATURE_SCOPE_GLOBAL) {
-		((_fearture_uninit_func)fn)();
+		((_feature_uninit_func)fn)();
 	} else if (feature_scope == FEATURE_SCOPE_DEV) {
 		struct feature_dev_para *dev_para = (struct feature_dev_para *)param;
-		((_fearture_uninit_dev_func)fn)(dev_para->udevid);
+		((_feature_uninit_dev_func)fn)(dev_para->udevid);
 	} else if (feature_scope == FEATURE_SCOPE_TASK) {
 		struct feature_task_para *task_para = (struct feature_task_para *)param;
-		((_fearture_uninit_task_func)fn)(task_para->pid);
+		((_feature_uninit_task_func)fn)(task_para->pid);
 	} else if (feature_scope == FEATURE_SCOPE_SELFDEF) {
-		((_fearture_uninit_selfdef_scope_func)fn)(((struct feature_selfdef_para *)param)->priv);
+		((_feature_uninit_selfdef_scope_func)fn)(((struct feature_selfdef_para *)param)->priv);
 	}
 }
 
@@ -516,10 +516,10 @@ static inline void module_feature_auto_uninit_by_scope(const char *scope, void *
 	module_feature_unified_uninit(FEATURE_SCOPE_SELFDEF, (void *)&para);
 }
 
-typedef void (*_fearture_show_task_func)(int pid, struct seq_file *seq);
+typedef void (*_feature_show_task_func)(int pid, struct seq_file *seq);
 
 /* the function declared will be auto call when show task
- * init_fn : should like "void _fearture_uninit_task_func(int pid)"
+ * init_fn : should like "void _feature_uninit_task_func(int pid)"
  */
 #define DECLARE_FEATURE_AUTO_SHOW_TASK(show_task_fn, stage) \
 	void stage##_task_show_##show_task_fn(int pid, struct seq_file *seq) \
@@ -537,7 +537,7 @@ static inline void module_feature_show_task_prefix(char *prefix, int pid, struct
 		void *fn = get_symbol_prefix_func(&module->gpl_syms[i], prefix);
 
 		if (fn != NULL) {
-			((_fearture_show_task_func)fn)(pid, seq);
+			((_feature_show_task_func)fn)(pid, seq);
 		}
 	}
 }

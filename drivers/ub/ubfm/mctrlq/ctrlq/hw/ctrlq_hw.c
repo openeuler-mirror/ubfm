@@ -222,8 +222,8 @@ void ctrlq_irq_triggered(u32 devid, u64 para)
 	ctrlq_add_pending_chan(ctrlq, irq_para.ctrlq.dieid, chan_mask);
 }
 
-#define MAX_IDEV_ENTIRY_NUM 256
-#define MAMI_ENTITY_DWORD_NUM (MAX_IDEV_ENTIRY_NUM / 32)
+#define MAX_IDEV_ENTITY_NUM 256
+#define MAMI_ENTITY_DWORD_NUM (MAX_IDEV_ENTITY_NUM / 32)
 #define FUNCTION_ENTITY_ENABLE(index) (0x12034 + 0x4 * (index))
 static int _ctrlq_enable_ue_res(struct ctrlq_hw *ctrlq, u32 die_id)
 {

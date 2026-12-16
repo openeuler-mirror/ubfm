@@ -149,8 +149,11 @@ FORWARD_VARS := MAMI_ROOT=$(MAMI_ROOT) \
                 ESL_MODE=$(ESL_FLAG)
 
 # Standard kernel cross-compile variables.
+# KCFLAGS: compile format block
+FORMAT_CFLAGS := -Wformat=2 -Werror=format -Werror=format-security
 KERNEL_BUILD_VARS := ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
-                     KERNEL_SRC=$(KERNEL_SRC) INSTALL_MOD_PATH=$(INSTALL_MOD_PATH)
+                     KERNEL_SRC=$(KERNEL_SRC) INSTALL_MOD_PATH=$(INSTALL_MOD_PATH) \
+                     KCFLAGS="$(FORMAT_CFLAGS)"
 
 # ----------------------------------------------------------------------------
 # 5. Module list (build order matters: ubfabric before fmdevm)

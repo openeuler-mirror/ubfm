@@ -45,7 +45,7 @@ int udm_dev_ctrl(u32 udevid, enum udm_dev_ctrl_cmd cmd, u32 val);
 
 /* Method of the device notifier */
 enum udm_priority { /* high Priority to be notified first */
-	UDM_PRI0 = 0, /* hign, init ures */
+	UDM_PRI0 = 0, /* high, init ures */
 	UDM_PRI1 = 1, /* ubfabric basic module */
 	UDM_PRI2 = 2, /* other module */
 	UDM_PRI3 = 3, /* low, manage module */

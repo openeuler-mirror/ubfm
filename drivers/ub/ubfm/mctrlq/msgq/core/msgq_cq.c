@@ -809,7 +809,7 @@ int msgq_cq_clean(struct msgq_cq *cq)
 	msgq_cq_lock(cq);
 	/* Clean hw_cq */
 	ret = uop_kern_readl(cq->devid, cq->hw_cq.asic.tail, &reg_tail);
-	rmb(); /* Ensure thecq tail is read correctly. */
+	rmb(); /* Ensure the cq tail is read correctly. */
 	if (unlikely(ret != 0)) {
 		goto out;
 	}

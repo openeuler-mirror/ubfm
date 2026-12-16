@@ -20,4 +20,4 @@
 #define ULOG_PROC_TOP_NAME	"mami/ulog"
 #define ULOG_PROC_LOG_LEVEL  "log_level"
 
-#endif  /* __ULOG_PORC_FS_H__ */
+#endif  /* __ULOG_PROC_FS_H__ */
