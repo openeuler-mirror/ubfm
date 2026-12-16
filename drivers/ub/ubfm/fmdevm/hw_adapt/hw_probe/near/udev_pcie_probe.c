@@ -316,7 +316,7 @@ static int udev_guid_list_detected_del(struct udev_pcie *chip, struct ures_key *
 
 	ret = udev_guid_to_str(chip->hw.guid, guid_str);
 	if (unlikely(ret != 0)) {
-		hw_err("Trans guid to string faled.\n");
+		hw_err("Trans guid to string failed.\n");
 		return ret;
 	}
 	for (i = 0; i < num; i++) {

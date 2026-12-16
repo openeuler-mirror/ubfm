@@ -64,7 +64,7 @@ static struct init_win_axi ascend_v1_init_win_axi[] = {
 };
 
 static struct soc_addr ascend_v1_mem_list_die0[] = {
-	{MAMI_CUSTOM_MEM, UDEV_CUSTOM_MEM, SIZE_KB(4)}
+	{MAMI_CUSTOM_MEM, UDEV_CUSTOM_MEM, SIZE_KB(12)}
 };
 
 static struct soc_key_value ascend_v1_key_value_list[] = {
@@ -254,6 +254,10 @@ static struct soc_key_value ascend_v2_key_value_list[] = {
 static struct udev_hsec_mem_info hsec_ascend_v2_mem_list[] = HSEC_MEM_LIST;
 #endif
 
+static struct soc_addr ascend_v2_mem_list_die0[] = {
+	{MAMI_CUSTOM_MEM, UDEV_CUSTOM_MEM, SIZE_KB(4)}
+};
+
 int udev_add_ascend_v2_info(void)
 {
 	static struct udev_hw_info hw_info = {0};
@@ -264,8 +268,8 @@ int udev_add_ascend_v2_info(void)
 	hw_info.mem_die_bitmap = (0x1 << UDEV_DIE0);
 	hw_info.reg_die_bitmap = ((0x1 << UDEV_DIE0) | ((0x1 << UDEV_DIE1)));
 
-	hw_info.addr_mem[UDEV_DIE0].addr_list = ascend_v1_mem_list_die0;
-	hw_info.addr_mem[UDEV_DIE0].addr_num = ARRAY_SIZE(ascend_v1_mem_list_die0);
+	hw_info.addr_mem[UDEV_DIE0].addr_list = ascend_v2_mem_list_die0;
+	hw_info.addr_mem[UDEV_DIE0].addr_num = ARRAY_SIZE(ascend_v2_mem_list_die0);
 	hw_info.addr_mem[UDEV_DIE1].addr_list = NULL;
 	hw_info.addr_mem[UDEV_DIE1].addr_num = 0;
 	hw_info.addr_reg[UDEV_DIE0].addr_list = ascend_v2_reg_list_die0;

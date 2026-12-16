@@ -908,8 +908,7 @@ static int uop_writel_by_acc_node(struct uop_dev *op_dev, u64 addr, u32 val)
 	if (acc_node->asic_addr != 0) {
 		uop_kern_clear_win(op_dev->devid, acc_node->local_win_id);
 	}
-	acc_node->asic_addr = bare_item->asic_addr + ((addr - bare_item->asic_addr) / acc_node->len * acc_node->len);
-	acc_node->asic_addr = uop_addr_align_down(acc_node->asic_addr, (u64)acc_node->len);
+	acc_node->asic_addr = uop_addr_align_down(addr, (u64)acc_node->len);
 	ret = uop_kern_cfg_win(op_dev->devid, acc_node->local_win_id, acc_node->asic_addr, &acc_node->axi_id);
 	if (unlikely(ret != 0)) {
 		acc_node->asic_addr = 0;
@@ -1012,8 +1011,7 @@ static int uop_readl_by_acc_node(struct uop_dev *op_dev, u64 addr, u32 *val)
 	if (acc_node->asic_addr != 0) {
 		uop_kern_clear_win(op_dev->devid, acc_node->local_win_id);
 	}
-	acc_node->asic_addr = bare_item->asic_addr + ((addr - bare_item->asic_addr) / acc_node->len * acc_node->len);
-	acc_node->asic_addr = uop_addr_align_down(acc_node->asic_addr, (u64)acc_node->len);
+	acc_node->asic_addr = uop_addr_align_down(addr, (u64)acc_node->len);
 	ret = uop_kern_cfg_win(op_dev->devid, acc_node->local_win_id, acc_node->asic_addr, &acc_node->axi_id);
 	if (unlikely(ret != 0)) {
 		acc_node->asic_addr = 0;

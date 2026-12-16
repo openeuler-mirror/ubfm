@@ -772,7 +772,7 @@ static int msgq_soc_attr_pack(struct msgq_attr *attr, u32 devid, u32 die_id)
 
 	ret = ures_get_reg_base(&inst, MAMI_MSGQ_REG, &reg);
 	if (ret != 0) {
-		mctrlq_err("Get MSIC base fail. (ret=%d; devid=%u; die_id=%u)\n", ret, inst.devid, inst.die_id);
+		mctrlq_err("Get msgq reg fail. (ret=%d; devid=%u; die_id=%u)\n", ret, inst.devid, inst.die_id);
 		return ret;
 	}
 

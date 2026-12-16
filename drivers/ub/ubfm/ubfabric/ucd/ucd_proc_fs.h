@@ -24,4 +24,4 @@
 void ucd_proc_fs_init(void);
 void ucd_proc_fs_uninit(void);
 
-#endif  /* __UCD_PORC_FS_H__ */
+#endif  /* __UCD_PROC_FS_H__ */

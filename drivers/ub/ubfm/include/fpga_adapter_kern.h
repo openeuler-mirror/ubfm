@@ -145,8 +145,8 @@ void ucmi_starry_uninit(u32 devid);
 
 typedef union {
 	struct {
-		unsigned int ctrlq_num : 2;  /* ctrlq number：2'b00=17；2'b01=48；2'b10=64 */
 		unsigned int tx_type : 2;    /* type：2'b00=mgmt；2'b01=jetty */
+		unsigned int ctrlq_num : 2;  /* ctrlq number：2'b00=17；2'b01=48；2'b10=64 */
 		unsigned int rsv : 28;
 	} int_bit;
 	unsigned int data;

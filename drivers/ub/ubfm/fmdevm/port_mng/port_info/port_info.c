@@ -268,10 +268,10 @@ static u32 convert_dst_nl_id(u32 dst_nl_id)
 		return 4; /* return 4 to avoid repeat 2 */
 	} else if (dst_nl_id == 3) { /* nl 3 */
 		return 5; /* return 5 to avoid repeat 3 */
-	} else if (dst_nl_id == 4) { /* chang nl 4 to nl 2 */
-		return 2; /* chang nl 4 to nl 2 */
+	} else if (dst_nl_id == 4) { /* change nl 4 to nl 2 */
+		return 2; /* change nl 4 to nl 2 */
 	} else if (dst_nl_id == 5) { /* nl 5 */
-		return 3; /* chang nl 5 to nl 3 */
+		return 3; /* change nl 5 to nl 3 */
 	} else {
 		return dst_nl_id;
 	}

@@ -36,7 +36,7 @@ STATIC int fsc_size2type(u32 size)
 	return fls((int)size) - (int)XSHMEM_FSC_MIN_SHIFT - 1;
 }
 
-/* the block reagion is [start, start + size) */
+/* the block region is [start, start + size) */
 struct fsc_block {
 	bool is_free;
 	u32 start;
