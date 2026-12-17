@@ -371,20 +371,23 @@ static int usi_dev_request_irqs(struct ub_entity *uent, u32 devid, u32 die_id)
 		return (ret == 0) ? -ENODATA : ret;
 	}
 
-	ret = ures_get_key_value(devid, MAMI_UDIE_VER, &ver);
-	if (ret != 0) {
-		usi_ub_disable_intr(uent);
-		usi_err("Get udie version failed. (devid=%u; ret=%d)\n", devid, ret);
-		return ret;
-	}
+	/* Non-local device: only V1 version needs to convert va to pa */
+	if (!usi_is_local_dev(uent)) {
+		ret = ures_get_key_value(devid, MAMI_UDIE_VER, &ver);
+		if (ret != 0) {
+			usi_ub_disable_intr(uent);
+			usi_err("Get udie version failed. (devid=%u; ret=%d)\n", devid, ret);
+			return ret;
+		}
 
-	if ((enum mami_udie_version)ver == UDIE_VERSION_V1) {
-		/* USI interrupt scheme, needs to configure the ITS address as PA to match the root window of the management node. Otherwise USI is not connected */
-		if (!usi_is_local_dev(uent) && !feature_kern_is_ssd(devid)) {
-			ret = usi_cfgspace_to_its_pa_by_acpi(uent);
-			if (ret != 0) {
-				usi_ub_disable_intr(uent);
-				return ret;
+		if ((enum mami_udie_version)ver == UDIE_VERSION_V1) {
+			/* USI interrupt scheme, needs to configure the ITS address as PA to match the root window of the management node. Otherwise USI is not connected */
+			if (!feature_kern_is_ssd(devid)) {
+				ret = usi_cfgspace_to_its_pa_by_acpi(uent);
+				if (ret != 0) {
+					usi_ub_disable_intr(uent);
+					return ret;
+				}
 			}
 		}
 	}
@@ -449,9 +452,9 @@ static int usi_server_dev_irq_init(struct ub_entity *uent, u32 die_id)
 	}
 
 	usi_ub_entity_enable(uent, 1); /* 1 means enable */
-	ret = usi_dev_request_irqs(uent, DEV_MAX_NUM, die_id);
+	ret = usi_dev_request_irqs(uent, DEV_MAX_NUM, die_id); /* cca server don't care devid numer */
 	if (ret != 0) {
-		usi_ub_entity_enable(uent, 0); /* 1 means disable */
+		usi_ub_entity_enable(uent, 0); /* 0 means disable */
 		usi_ub_unset_user_info(uent);
 	}
 
